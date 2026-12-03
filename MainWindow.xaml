@@ -3,20 +3,20 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
         Title="Mori Player" Icon="Assets/Mori.png" Width="980" Height="630" MinWidth="620" MinHeight="370"
-        WindowStartupLocation="CenterScreen" Background="#141916" Foreground="#E8EEE9"
+        WindowStartupLocation="CenterScreen" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}"
         AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop"
         PreviewKeyDown="OnKeyDown" Closed="OnClosed">
     <Window.Resources>
         <Style TargetType="Button">
-            <Setter Property="Background" Value="#27332D"/>
-            <Setter Property="Foreground" Value="#E8EEE9"/>
-            <Setter Property="BorderBrush" Value="#43574B"/>
+            <Setter Property="Background" Value="{DynamicResource ButtonFill}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderTone}"/>
             <Setter Property="Padding" Value="12,5"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
         </Style>
     </Window.Resources>
-    <DockPanel>
-        <Border DockPanel.Dock="Bottom" Background="#1C2520" Padding="14,8">
+    <DockPanel x:Name="PlayerLayout" MouseMove="OnPlayerMouseMove">
+        <Border x:Name="ControlsBar" DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" Padding="14,8">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
@@ -25,13 +25,13 @@
                 <DockPanel Margin="0,0,0,7">
                     <TextBlock x:Name="PositionText" DockPanel.Dock="Left" MinWidth="58" VerticalAlignment="Center"/>
                     <TextBlock x:Name="DurationText" DockPanel.Dock="Right" MinWidth="58" TextAlignment="Right" VerticalAlignment="Center"/>
-                    <Slider x:Name="SeekSlider" Maximum="1" IsMoveToPointEnabled="True"
+                    <Slider x:Name="SeekSlider" Maximum="1" IsMoveToPointEnabled="True" PreviewMouseLeftButtonDown="OnSeekPreview"
                             AutomationProperties.Name="播放进度" Thumb.DragStarted="OnSeekStart"
                             Thumb.DragCompleted="OnSeekEnd"
                             ValueChanged="OnSeekChanged"/>
                 </DockPanel>
                 <DockPanel Grid.Row="1" LastChildFill="False">
-                    <Button DockPanel.Dock="Left" Content="打开" Click="OnOpen" ToolTip="Ctrl+O"/>
+                    <Button x:Name="OpenButton" DockPanel.Dock="Left" Click="OnOpen" ToolTip="Ctrl+O"/>
                     <Button x:Name="PlayButton" DockPanel.Dock="Left" Content="播放" Click="OnPlay" ToolTip="空格"/>
                     <Button x:Name="StopButton" DockPanel.Dock="Left" Content="停止" Click="OnStop"/>
                     <Button x:Name="BackButton" DockPanel.Dock="Left" Content="−5 秒" Click="OnBack" ToolTip="←"/>
@@ -48,13 +48,27 @@
         </Border>
         <Grid Background="Black">
             <vlc:VideoView x:Name="Video" Visibility="Hidden">
-                <Border Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop"
-                        MouseLeftButtonDown="OnVideoClick"/>
+                <Grid x:Name="VideoOverlay" MouseMove="OnPlayerMouseMove">
+                    <Border x:Name="VideoInput" Background="#01000000" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop"
+                            Loaded="OnVideoInputLoaded" Unloaded="OnVideoInputUnloaded"
+                            MouseLeftButtonDown="OnVideoDown" MouseLeftButtonUp="OnVideoUp" MouseMove="OnVideoMove"
+                            MouseWheel="OnVideoWheel"/>
+                    <Border x:Name="PlaybackHint" Visibility="Collapsed" IsHitTestVisible="False"
+                            Background="#CC142019" CornerRadius="8" Padding="18,10"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <TextBlock x:Name="PlaybackHintText" Foreground="White" FontSize="18"/>
+                    </Border>
+                    <Border x:Name="SpeedHint" Visibility="Collapsed" IsHitTestVisible="False"
+                            Background="#CC142019" CornerRadius="6" Padding="12,6" Margin="16"
+                            HorizontalAlignment="Left" VerticalAlignment="Top">
+                        <TextBlock x:Name="SpeedHintText" Foreground="White" FontSize="15"/>
+                    </Border>
+                </Grid>
             </vlc:VideoView>
             <StackPanel x:Name="Welcome" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Margin="20">
                 <Image Source="Assets/Mori.png" Width="88" Height="88" Margin="0,0,0,14"/>
-                <TextBlock Text="Mori Player" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                <TextBlock x:Name="Message" Text="打开或拖入本地视频、音频" Margin="0,8,0,16"
+                <TextBlock Text="Mori Player" Foreground="#E8EEE9" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="Message" Foreground="#E8EEE9" Margin="0,8,0,16"
                            TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
                 <Button x:Name="WelcomeOpen" Content="打开文件" HorizontalAlignment="Center" Click="OnOpen"/>
             </StackPanel>
