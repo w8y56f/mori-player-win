@@ -1,0 +1,63 @@
+<Window x:Class="MoriPlayer.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
+        Title="Mori Player" Icon="Assets/Mori.png" Width="980" Height="630" MinWidth="620" MinHeight="370"
+        WindowStartupLocation="CenterScreen" Background="#141916" Foreground="#E8EEE9"
+        AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop"
+        PreviewKeyDown="OnKeyDown" Closed="OnClosed">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Background" Value="#27332D"/>
+            <Setter Property="Foreground" Value="#E8EEE9"/>
+            <Setter Property="BorderBrush" Value="#43574B"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel>
+        <Border DockPanel.Dock="Bottom" Background="#1C2520" Padding="14,8">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <DockPanel Margin="0,0,0,7">
+                    <TextBlock x:Name="PositionText" DockPanel.Dock="Left" MinWidth="58" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="DurationText" DockPanel.Dock="Right" MinWidth="58" TextAlignment="Right" VerticalAlignment="Center"/>
+                    <Slider x:Name="SeekSlider" Maximum="1" IsMoveToPointEnabled="True"
+                            AutomationProperties.Name="播放进度" Thumb.DragStarted="OnSeekStart"
+                            Thumb.DragCompleted="OnSeekEnd"
+                            ValueChanged="OnSeekChanged"/>
+                </DockPanel>
+                <DockPanel Grid.Row="1" LastChildFill="False">
+                    <Button DockPanel.Dock="Left" Content="打开" Click="OnOpen" ToolTip="Ctrl+O"/>
+                    <Button x:Name="PlayButton" DockPanel.Dock="Left" Content="播放" Click="OnPlay" ToolTip="空格"/>
+                    <Button x:Name="StopButton" DockPanel.Dock="Left" Content="停止" Click="OnStop"/>
+                    <Button x:Name="BackButton" DockPanel.Dock="Left" Content="−5 秒" Click="OnBack" ToolTip="←"/>
+                    <Button x:Name="ForwardButton" DockPanel.Dock="Left" Content="+5 秒" Click="OnForward" ToolTip="→"/>
+                    <Button x:Name="FullscreenButton" DockPanel.Dock="Right" Content="全屏" Click="OnFullscreen" ToolTip="F11"/>
+                    <Slider x:Name="VolumeSlider" DockPanel.Dock="Right" Width="74" Maximum="100" Value="70"
+                            AutomationProperties.Name="音量" IsMoveToPointEnabled="True"
+                            VerticalAlignment="Center" Margin="4,0,10,0" ValueChanged="OnVolumeChanged"/>
+                    <TextBlock x:Name="VolumeText" DockPanel.Dock="Right" MinWidth="38" VerticalAlignment="Center"/>
+                    <ComboBox x:Name="RateBox" DockPanel.Dock="Right" Width="73" Margin="6,0,10,0"
+                              AutomationProperties.Name="播放速度" SelectionChanged="OnRateChanged"/>
+                </DockPanel>
+            </Grid>
+        </Border>
+        <Grid Background="Black">
+            <vlc:VideoView x:Name="Video" Visibility="Hidden">
+                <Border Background="Transparent" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop"
+                        MouseLeftButtonDown="OnVideoClick"/>
+            </vlc:VideoView>
+            <StackPanel x:Name="Welcome" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Margin="20">
+                <Image Source="Assets/Mori.png" Width="88" Height="88" Margin="0,0,0,14"/>
+                <TextBlock Text="Mori Player" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="Message" Text="打开或拖入本地视频、音频" Margin="0,8,0,16"
+                           TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+                <Button x:Name="WelcomeOpen" Content="打开文件" HorizontalAlignment="Center" Click="OnOpen"/>
+            </StackPanel>
+        </Grid>
+    </DockPanel>
+</Window>
