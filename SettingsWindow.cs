@@ -9,6 +9,16 @@ namespace MoriPlayer;
 internal sealed class SettingsWindow : Window
 {
     private readonly TabControl tabs = new() { Margin = new Thickness(18) };
+    private readonly TabItem general = new();
+    private readonly TabItem appearance = new();
+    private readonly TabItem shortcuts = new();
+    private readonly TabItem associations = new();
+    private readonly TabItem about = new();
+    private Action? refreshAssociations;
+    private readonly HashSet<string> selectedExtensions = new(StringComparer.OrdinalIgnoreCase);
+    private bool rebuildQueued;
+    private bool updatingPages;
+    private bool shortcutsQueued;
 
     public SettingsWindow()
     {
@@ -17,24 +27,134 @@ internal sealed class SettingsWindow : Window
         MinWidth = 510;
         MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        SourceInitialized += (_, _) => ApplyTitleBar(this);
+        Activated += (_, _) => { ApplyTitleBar(this); RefreshVisibleAssociations(); };
+        Deactivated += (_, _) => ApplyTitleBar(this);
         SetResourceReference(BackgroundProperty, "Canvas");
         SetResourceReference(ForegroundProperty, "Ink");
         tabs.SetResourceReference(BackgroundProperty, "Canvas");
         tabs.SetResourceReference(BorderBrushProperty, "BorderTone");
-        Content = tabs;
         Rebuild();
+        foreach (var tab in new[] { general, appearance, shortcuts, associations, about })
+            tabs.Items.Add(tab);
+        tabs.SelectionChanged += (_, e) => { if (e.Source == tabs) RefreshVisibleAssociations(); };
+        tabs.SelectedIndex = 0;
+        Content = tabs;
     }
 
     private void Rebuild()
     {
-        int selected = Math.Max(0, tabs.SelectedIndex);
-        Title = Text("设置 — Mori Player", "Settings — Mori Player");
-        tabs.Items.Clear();
-        tabs.Items.Add(new TabItem { Header = Text("通用", "General"), Content = GeneralPage() });
-        tabs.Items.Add(new TabItem { Header = Text("外观", "Appearance"), Content = AppearancePage() });
-        tabs.Items.Add(new TabItem { Header = Text("快捷键与操作", "Shortcuts & controls"), Content = ShortcutsPage() });
-        tabs.Items.Add(new TabItem { Header = Text("关于", "About"), Content = AboutPage() });
-        tabs.SelectedIndex = selected;
+        Title = Text("设置 - Mori Player", "Settings - Mori Player");
+        updatingPages = true;
+        try
+        {
+            SetPage(general, Text("通用", "General"), GeneralPage());
+            SetPage(appearance, Text("外观", "Appearance"), AppearancePage());
+            SetPage(shortcuts, Text("快捷键与操作", "Shortcuts & controls"), ShortcutsPage());
+            SetPage(associations, Text("文件关联", "File associations"), AssociationsPage());
+            SetPage(about, Text("关于", "About"), AboutPage());
+        }
+        finally { updatingPages = false; }
+    }
+
+    private void RefreshVisibleAssociations()
+    {
+        if (tabs.SelectedItem == associations)
+            refreshAssociations?.Invoke();
+    }
+
+    private UIElement AssociationsPage()
+    {
+        var page = Page();
+        var notice = Label(Text("将在 Windows 设置中确认默认播放器。", "Confirm the default player in Windows Settings."));
+        page.Children.Add(notice);
+        var actions = new WrapPanel { Margin = new Thickness(0, 10, 0, 4) };
+        page.Children.Add(actions);
+        Button ActionButton(string title)
+        {
+            var button = new Button { Content = title, Padding = new Thickness(10, 4, 10, 4),
+                Margin = new Thickness(0, 0, 6, 4) };
+            actions.Children.Add(button);
+            return button;
+        }
+
+        var all = ActionButton(Text("全选", "Select all"));
+        var none = ActionButton(Text("取消全选", "Clear selection"));
+        var register = ActionButton(Text("关联…", "Associate…"));
+        var refresh = ActionButton(Text("刷新", "Refresh"));
+        var status = Label("");
+        page.Children.Add(status);
+        AddHeading(page, Text("扩展名／当前默认播放器", "Extension / Current default player"));
+        var rows = new List<(string Extension, CheckBox Check, TextBlock Default)>();
+        void UpdateButtons()
+        {
+            int count = selectedExtensions.Count;
+            all.IsEnabled = count < FileAssociations.VideoExtensions.Count;
+            none.IsEnabled = register.IsEnabled = count > 0;
+        }
+        foreach (string extension in FileAssociations.VideoExtensions)
+        {
+            var check = new CheckBox { Content = extension, IsChecked = selectedExtensions.Contains(extension),
+                VerticalAlignment = VerticalAlignment.Center };
+            check.SetResourceReference(ForegroundProperty, "Ink");
+            var name = Label("");
+            var row = new DockPanel { Margin = new Thickness(0, 1, 0, 1) };
+            row.SetResourceReference(Panel.BackgroundProperty, "Panel");
+            check.Margin = name.Margin = new Thickness(12, 8, 12, 8);
+            DockPanel.SetDock(check, Dock.Left);
+            DockPanel.SetDock(name, Dock.Right);
+            row.LastChildFill = false;
+            row.Children.Add(check);
+            row.Children.Add(name);
+            page.Children.Add(row);
+            rows.Add((extension, check, name));
+            check.Checked += (_, _) => { selectedExtensions.Add(extension); UpdateButtons(); };
+            check.Unchecked += (_, _) => { selectedExtensions.Remove(extension); UpdateButtons(); };
+        }
+        void LoadDefaults()
+        {
+            foreach (var row in rows)
+                row.Default.Text = FileAssociations.DefaultPlayer(row.Extension);
+        }
+        refreshAssociations = LoadDefaults;
+        all.Click += (_, _) => { foreach (var row in rows) row.Check.IsChecked = true; };
+        none.Click += (_, _) => { foreach (var row in rows) row.Check.IsChecked = false; };
+        refresh.Click += (_, _) => LoadDefaults();
+        register.Click += (_, _) =>
+        {
+            try
+            {
+                status.Text = FileAssociations.RegisterAndOpenSettings(selectedExtensions)
+                    ? Text("请在 Windows 设置里确认要更改的格式。", "Confirm the formats you want to change in Windows Settings.")
+                    : Text("请在 Windows 默认应用中搜索 Mori Player。", "Search for Mori Player in Windows Default apps.");
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException
+                or System.Security.SecurityException or InvalidOperationException)
+            {
+                status.Text = Text("无法打开关联设置。", "Could not open association settings.") + " " + error.Message;
+            }
+        };
+        UpdateButtons();
+        return ScrollPage(page);
+    }
+
+    private static void SetPage(TabItem tab, string header, UIElement page)
+    {
+        tab.Header = header;
+        tab.Content = page;
+    }
+
+    private void QueueRebuild()
+    {
+        if (rebuildQueued)
+            return;
+        rebuildQueued = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            rebuildQueued = false;
+            if (IsLoaded)
+                Rebuild();
+        });
     }
 
     private UIElement GeneralPage()
@@ -46,7 +166,7 @@ internal sealed class SettingsWindow : Window
             {
                 Current.Language = new[] { "System", "中文", "English" }[index];
                 NotifyChanged();
-                Dispatcher.InvokeAsync(Rebuild);
+                QueueRebuild();
             });
         AddHeading(page, Text("播放", "Playback"));
         AddNumber(page, Text("快进／快退步长（秒）", "Skip interval (seconds)"), Current.SkipSeconds, 1, 60,
@@ -60,7 +180,7 @@ internal sealed class SettingsWindow : Window
             {
                 Current.FixedVolume = index == 1;
                 NotifyChanged();
-                Dispatcher.InvokeAsync(Rebuild);
+                QueueRebuild();
             });
         if (Current.FixedVolume)
             AddNumber(page, Text("固定初始音量（%）", "Fixed initial volume (%)"), Current.InitialVolume, 0, 100,
@@ -76,7 +196,7 @@ internal sealed class SettingsWindow : Window
             Current.InitialVolume = defaults.InitialVolume;
             RestoreGeneralOptions(defaults);
             NotifyChanged();
-            Rebuild();
+            QueueRebuild();
         });
     }
 
@@ -91,7 +211,7 @@ internal sealed class SettingsWindow : Window
                 Current.Theme = new[] { "System", "Dark", "Light" }[index];
                 NotifyChanged();
             });
-        return ScrollPage(page, () => { Current.Theme = "System"; NotifyChanged(); Rebuild(); });
+        return ScrollPage(page, () => { Current.Theme = "System"; NotifyChanged(); QueueRebuild(); });
     }
 
     private UIElement ShortcutsPage()
@@ -114,8 +234,15 @@ internal sealed class SettingsWindow : Window
 
     public void RefreshShortcuts()
     {
-        if (tabs.Items[2] is TabItem shortcuts)
-            shortcuts.Content = ShortcutsPage();
+        if (updatingPages || shortcutsQueued)
+            return;
+        shortcutsQueued = true;
+        Dispatcher.InvokeAsync(() =>
+        {
+            shortcutsQueued = false;
+            if (IsLoaded && !rebuildQueued)
+                shortcuts.Content = ShortcutsPage();
+        });
     }
 
     private static UIElement AboutPage()
@@ -195,14 +322,17 @@ internal sealed class SettingsWindow : Window
         AddRow(page, title, check);
     }
 
-    private static void AddNumber(Panel page, string title, int value, int min, int max, Action<int> change,
+    private void AddNumber(Panel page, string title, int value, int min, int max, Action<int> change,
         int[]? presets = null)
     {
         var number = new TextBox { Text = value.ToString(), Width = 54, HorizontalContentAlignment = HorizontalAlignment.Right };
         void Apply(int next)
         {
-            value = Math.Clamp(next, min, max);
-            number.Text = value.ToString();
+            next = Math.Clamp(next, min, max);
+            number.Text = next.ToString();
+            if (updatingPages || next == value)
+                return;
+            value = next;
             change(value);
             NotifyChanged();
         }
@@ -215,6 +345,9 @@ internal sealed class SettingsWindow : Window
         AddRow(page, title, number);
         if (presets is null)
             return;
+        var presetLabel = Label(Text("快速设置:", "Quick settings:"));
+        presetLabel.Margin = new Thickness(0, 8, 0, 0);
+        page.Children.Add(presetLabel);
         var buttons = new WrapPanel { Margin = new Thickness(0, 4, 0, 7) };
         foreach (int preset in presets)
         {
@@ -257,7 +390,7 @@ internal sealed class SettingsWindow : Window
         AddCheck(page, Text("允许多个播放窗口", "Allow multiple player windows"),
             Current.MultipleWindows, value => Current.MultipleWindows = value);
         AddHeading(page, Text("鼠标操作", "Mouse controls"));
-        AddNumber(page, Text("画面双击间隔（毫秒）", "Video double-click interval (ms)"),
+        AddNumber(page, Text("画面双击间隔（毫秒，可输入 100–500）", "Video double-click interval (100–500 ms)"),
             Current.DoubleClickMilliseconds, 100, 500, value => Current.DoubleClickMilliseconds = value);
         AddCheck(page, Text("首次点击仅激活窗口", "First click only activates the window"),
             Current.ActivateOnFirstClick, value => Current.ActivateOnFirstClick = value);

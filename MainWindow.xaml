@@ -14,36 +14,202 @@
             <Setter Property="Padding" Value="12,5"/>
             <Setter Property="Margin" Value="0,0,6,0"/>
         </Style>
+        <Geometry x:Key="SkipArrow">M6,6.4 A8.4,8.4 0 1 0 12,4.1</Geometry>
+        <Geometry x:Key="SkipHead">M12.4,1 L7.8,4.1 12.4,7.1 Z</Geometry>
+        <Style x:Key="IconButton" TargetType="Button">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Background" Value="{DynamicResource ButtonFill}"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="Margin" Value="2,0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="6"
+                                BorderBrush="Transparent" BorderThickness="1">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Panel}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <ControlTemplate x:Key="VolumeTemplate" TargetType="Slider">
+            <Grid Height="24" Background="Transparent">
+                <Border Height="6" CornerRadius="3" Background="{TemplateBinding BorderBrush}"/>
+                <Track x:Name="PART_Track">
+                    <Track.DecreaseRepeatButton>
+                        <RepeatButton Command="Slider.DecreaseLarge" Focusable="False" IsTabStop="False">
+                            <RepeatButton.Template>
+                                <ControlTemplate TargetType="RepeatButton">
+                                    <Border Height="6" CornerRadius="3" Margin="0,0,-9,0"
+                                            Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}"/>
+                                </ControlTemplate>
+                            </RepeatButton.Template>
+                        </RepeatButton>
+                    </Track.DecreaseRepeatButton>
+                    <Track.Thumb>
+                        <Thumb Width="19" Height="15">
+                            <Thumb.Template>
+                                <ControlTemplate TargetType="Thumb">
+                                    <Border Background="White" CornerRadius="8">
+                                        <Border.Effect>
+                                            <DropShadowEffect BlurRadius="4" ShadowDepth="1" Opacity="0.22"/>
+                                        </Border.Effect>
+                                    </Border>
+                                </ControlTemplate>
+                            </Thumb.Template>
+                        </Thumb>
+                    </Track.Thumb>
+                </Track>
+            </Grid>
+        </ControlTemplate>
+        <Style x:Key="Timeline" TargetType="Slider">
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Track x:Name="PART_Track" Height="24" VerticalAlignment="Center"
+                               Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                               Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="RepeatButton">
+                                            <Grid Background="Transparent">
+                                                <Border Background="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Slider}}"
+                                                        Height="{Binding BorderThickness.Top, RelativeSource={RelativeSource AncestorType=Slider}}" CornerRadius="3"/>
+                                            </Grid>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
+                                    <RepeatButton.Template>
+                                        <ControlTemplate TargetType="RepeatButton">
+                                            <Grid Background="Transparent">
+                                                <Border Background="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType=Slider}}"
+                                                        Height="{Binding BorderThickness.Top, RelativeSource={RelativeSource AncestorType=Slider}}" CornerRadius="3"/>
+                                            </Grid>
+                                        </ControlTemplate>
+                                    </RepeatButton.Template>
+                                </RepeatButton>
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Width="15" Height="16">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Border x:Name="ThumbSurface" Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Slider}}"
+                                                    BorderBrush="{DynamicResource Panel}" BorderThickness="1" CornerRadius="4">
+                                                <Path x:Name="ThumbGlyph" Data="M0,0 H3 V10 H0 Z M5,0 H8 V10 H5 Z"
+                                                      Width="6" Height="7" Stretch="Uniform" Fill="{DynamicResource Canvas}"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource AncestorType=Slider}}" Value="Playing">
+                                                    <Setter TargetName="ThumbGlyph" Property="Data" Value="M0,0 L9,5 0,10 Z"/>
+                                                </DataTrigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
     </Window.Resources>
     <DockPanel x:Name="PlayerLayout" MouseMove="OnPlayerMouseMove">
-        <Border x:Name="ControlsBar" DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" Padding="14,8">
+        <Border x:Name="ControlsBar" DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" Padding="10,7">
             <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-                <DockPanel Margin="0,0,0,7">
-                    <TextBlock x:Name="PositionText" DockPanel.Dock="Left" MinWidth="58" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="DurationText" DockPanel.Dock="Right" MinWidth="58" TextAlignment="Right" VerticalAlignment="Center"/>
-                    <Slider x:Name="SeekSlider" Maximum="1" IsMoveToPointEnabled="True" PreviewMouseLeftButtonDown="OnSeekPreview"
-                            AutomationProperties.Name="播放进度" Thumb.DragStarted="OnSeekStart"
-                            Thumb.DragCompleted="OnSeekEnd"
-                            ValueChanged="OnSeekChanged"/>
-                </DockPanel>
-                <DockPanel Grid.Row="1" LastChildFill="False">
-                    <Button x:Name="OpenButton" DockPanel.Dock="Left" Click="OnOpen" ToolTip="Ctrl+O"/>
-                    <Button x:Name="PlayButton" DockPanel.Dock="Left" Content="播放" Click="OnPlay" ToolTip="空格"/>
-                    <Button x:Name="StopButton" DockPanel.Dock="Left" Content="停止" Click="OnStop"/>
-                    <Button x:Name="BackButton" DockPanel.Dock="Left" Content="−5 秒" Click="OnBack" ToolTip="←"/>
-                    <Button x:Name="ForwardButton" DockPanel.Dock="Left" Content="+5 秒" Click="OnForward" ToolTip="→"/>
-                    <Button x:Name="FullscreenButton" DockPanel.Dock="Right" Content="全屏" Click="OnFullscreen" ToolTip="F11"/>
-                    <Slider x:Name="VolumeSlider" DockPanel.Dock="Right" Width="74" Maximum="100" Value="70"
-                            AutomationProperties.Name="音量" IsMoveToPointEnabled="True"
-                            VerticalAlignment="Center" Margin="4,0,10,0" ValueChanged="OnVolumeChanged"/>
-                    <TextBlock x:Name="VolumeText" DockPanel.Dock="Right" MinWidth="38" VerticalAlignment="Center"/>
-                    <ComboBox x:Name="RateBox" DockPanel.Dock="Right" Width="73" Margin="6,0,10,0"
-                              AutomationProperties.Name="播放速度" SelectionChanged="OnRateChanged"/>
-                </DockPanel>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*" MinWidth="32"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal">
+                    <StackPanel x:Name="PlaybackButtons" Orientation="Horizontal">
+                        <Button x:Name="BackButton" Style="{StaticResource IconButton}" Click="OnBack">
+                            <Grid Width="22" Height="22">
+                                <Grid RenderTransformOrigin="0.5,0.5">
+
+                                    <Path Data="{StaticResource SkipArrow}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <Path Data="{StaticResource SkipHead}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                </Grid>
+                                <Viewbox Width="13" Height="11" Margin="0,3,0,0" StretchDirection="DownOnly">
+                                    <TextBlock x:Name="BackSeconds" FontSize="9" FontWeight="Bold"/>
+                                </Viewbox>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="PlayButton" Style="{StaticResource IconButton}" Click="OnPlay">
+                            <Path x:Name="PlayIcon" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" Width="15" Height="15" Stretch="Uniform"/>
+                        </Button>
+                        <Button x:Name="ForwardButton" Style="{StaticResource IconButton}" Click="OnForward">
+                            <Grid Width="22" Height="22">
+                                <Grid RenderTransformOrigin="0.5,0.5">
+                                    <Grid.RenderTransform><ScaleTransform ScaleX="-1"/></Grid.RenderTransform>
+                                    <Path Data="{StaticResource SkipArrow}" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.55" StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                    <Path Data="{StaticResource SkipHead}" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                                </Grid>
+                                <Viewbox Width="13" Height="11" Margin="0,3,0,0" StretchDirection="DownOnly">
+                                    <TextBlock x:Name="ForwardSeconds" FontSize="9" FontWeight="Bold"/>
+                                </Viewbox>
+                            </Grid>
+                        </Button>
+                        <Button x:Name="StopButton" Style="{StaticResource IconButton}" Click="OnStop">
+                            <Rectangle Width="12" Height="12" RadiusX="1.5" RadiusY="1.5" Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Button>
+                    </StackPanel>
+                    <Button x:Name="TopmostButton" Style="{StaticResource IconButton}" Click="OnTopmost">
+                        <Path x:Name="PinIcon" Width="15" Height="16" Stretch="Uniform"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                </StackPanel>
+                <TextBlock x:Name="PositionText" Grid.Column="1" FontFamily="Consolas" VerticalAlignment="Center" Margin="5,0,8,0"/>
+                <Slider x:Name="SeekSlider" Grid.Column="2" Style="{StaticResource Timeline}" Maximum="1" BorderThickness="4"
+                        PreviewMouseLeftButtonDown="OnSeekPreview"
+                        MouseMove="OnSeekHover" MouseLeave="OnSeekLeave"
+                        Thumb.DragStarted="OnSeekStart" Thumb.DragCompleted="OnSeekEnd" ValueChanged="OnSeekChanged"/>
+                <TextBlock x:Name="DurationText" Grid.Column="3" FontFamily="Consolas" TextAlignment="Right"
+                           VerticalAlignment="Center" Margin="8,0,5,0"/>
+                <StackPanel x:Name="SecondaryControls" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
+                    <ComboBox x:Name="RateBox" Width="72" Margin="4,0" VerticalAlignment="Center" SelectionChanged="OnRateChanged"/>
+                    <Button x:Name="MuteButton" Style="{StaticResource IconButton}" Width="27" Click="OnMute">
+                        <Path x:Name="VolumeIcon" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                    <Slider x:Name="VolumeSlider" Width="80" Maximum="100" Value="70" IsMoveToPointEnabled="True"
+                            Template="{StaticResource VolumeTemplate}"
+                            Foreground="{DynamicResource Accent}" BorderBrush="{DynamicResource VolumeTrack}" Background="{DynamicResource Ink}"
+                            VerticalAlignment="Center" Margin="4,0" ValueChanged="OnVolumeChanged"/>
+                    <TextBlock x:Name="VolumeText" Width="35" TextAlignment="Right" FontFamily="Consolas"
+                               VerticalAlignment="Center" Margin="0,0,4,0"/>
+                    <Button x:Name="OpenButton" Style="{StaticResource IconButton}" Click="OnOpen">
+                        <Path Data="M2,6 L2,16 16,16 19,8 10,8 8,5 3,5 Z" Width="19" Height="17" Stretch="Uniform" StrokeThickness="1.6"
+                              StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                    <Button x:Name="FullscreenButton" Style="{StaticResource IconButton}" Click="OnFullscreen">
+                        <Path x:Name="FullscreenIcon" Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.8"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                </StackPanel>
             </Grid>
         </Border>
         <Grid Background="Black">
@@ -56,7 +222,12 @@
                     <Border x:Name="PlaybackHint" Visibility="Collapsed" IsHitTestVisible="False"
                             Background="#CC142019" CornerRadius="8" Padding="18,10"
                             HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <TextBlock x:Name="PlaybackHintText" Foreground="White" FontSize="18"/>
+                        <StackPanel Orientation="Horizontal">
+                            <Path x:Name="PlaybackHintIcon" Visibility="Collapsed" Width="22" Height="22"
+                                  VerticalAlignment="Center" Margin="0,0,8,0" Stretch="Uniform"
+                                  Fill="White" Stroke="White" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                            <TextBlock x:Name="PlaybackHintText" Foreground="White" FontSize="18"/>
+                        </StackPanel>
                     </Border>
                     <Border x:Name="SpeedHint" Visibility="Collapsed" IsHitTestVisible="False"
                             Background="#CC142019" CornerRadius="6" Padding="12,6" Margin="16"

@@ -1,8 +1,10 @@
 using System.IO;
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using Microsoft.Win32;
 
@@ -19,7 +21,8 @@ internal sealed class Preferences
     public int LastVolume { get; set; } = 70;
     public int DoubleClickMilliseconds { get; set; } = 200;
     public bool ActivateOnFirstClick { get; set; }
-    public bool ReverseWheel { get; set; } = true;
+    public bool ReverseWheel { get; set; }
+    public int LastAudibleVolume { get; set; } = 70;
     public string InitialSize { get; set; } = "Fit";
     public double LastWidth { get; set; } = 980;
     public double LastHeight { get; set; } = 630;
@@ -41,6 +44,8 @@ internal static class PlayerSettings
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Profile, "settings.json");
     private static readonly DispatcherTimer SaveTimer = new() { Interval = TimeSpan.FromMilliseconds(400) };
     private static bool pendingSave;
+    private static bool darkTheme;
+    private static bool systemDarkTheme;
 
     static PlayerSettings() => SaveTimer.Tick += (_, _) => Flush();
 
@@ -97,6 +102,7 @@ internal static class PlayerSettings
                 settings.SkipSeconds = Math.Clamp(settings.SkipSeconds, 1, 60);
                 settings.InitialVolume = Math.Clamp(settings.InitialVolume, 0, 100);
                 settings.LastVolume = Math.Clamp(settings.LastVolume, 0, 100);
+                settings.LastAudibleVolume = Math.Clamp(settings.LastAudibleVolume, 1, 100);
                 settings.DoubleClickMilliseconds = Math.Clamp(settings.DoubleClickMilliseconds, 100, 500);
                 settings.Positions = new(settings.Positions ?? new(), StringComparer.OrdinalIgnoreCase);
                 return settings;
@@ -110,19 +116,53 @@ internal static class PlayerSettings
 
     public static void ApplyTheme()
     {
-        bool dark = Current.Theme == "Dark" || Current.Theme == "System" &&
-            Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
-                "AppsUseLightTheme", 1) is 0;
+        systemDarkTheme = Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+            "AppsUseLightTheme", 1) is 0;
+        darkTheme = Current.Theme == "Dark" || Current.Theme == "System" && systemDarkTheme;
         var resources = Application.Current.Resources;
         Set("Canvas", "#141916", "#F5F7F5");
         Set("Panel", "#1C2520", "#EBF0EB");
+        Set("InactivePanel", "#202423", "#E7E9E7");
+        Set("InactiveSeekProgress", "#9B9B9B", "#747474");
+        Set("InactiveSeekTrack", "#535353", "#BEBEBE");
         Set("Ink", "#E8EEE9", "#1B2920");
         Set("Muted", "#B6C4BA", "#51665A");
         Set("ButtonFill", "#27332D", "#FFFFFF");
         Set("BorderTone", "#43574B", "#B6C6BB");
         Set("Accent", "#83C5A0", "#2F6848");
+        Set("VolumeTrack", "#626864", "#D5D8D6");
+        Set("PinnedFill", "#427A60", "#427A60");
+        Set("PinnedInk", "#FFFFFF", "#FFFFFF");
+        foreach (Window window in Application.Current.Windows)
+        {
+            if (window is MainWindow or SettingsWindow)
+                ApplyTitleBar(window);
+        }
 
         void Set(string key, string darkColor, string lightColor) =>
-            resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? darkColor : lightColor));
+            resources[key] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(darkTheme ? darkColor : lightColor));
     }
+
+    public static void ApplyTitleBar(Window window)
+    {
+        IntPtr handle = new WindowInteropHelper(window).Handle;
+        if (handle == IntPtr.Zero)
+            return;
+        const int immersiveDarkMode = 20;
+        const int captionColor = 35;
+        const int textColor = 36;
+        const uint defaultColor = 0xFFFFFFFF;
+        uint dark = darkTheme ? 1u : 0;
+        // Native dark chrome follows Windows. Override its colors when Mori explicitly uses Dark on a Light desktop.
+        bool forceDark = darkTheme && !systemDarkTheme;
+        bool active = window is MainWindow player ? player.HasPlayerFocus : window.IsActive;
+        uint caption = forceDark ? (active ? 0x00232323u : 0x002B2B2Bu) : defaultColor;
+        uint text = forceDark ? (active ? 0x00F2F2F2u : 0x00AAAAAAu) : defaultColor;
+        DwmSetWindowAttribute(handle, immersiveDarkMode, ref dark, sizeof(uint));
+        DwmSetWindowAttribute(handle, captionColor, ref caption, sizeof(uint));
+        DwmSetWindowAttribute(handle, textColor, ref text, sizeof(uint));
+    }
+
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref uint data, int size);
 }

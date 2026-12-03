@@ -46,8 +46,11 @@ public partial class MainWindow
         UpdateControlsHost();
     }
 
-    private void UpdateFullscreenLabel() => FullscreenButton.Content = fullscreen
-        ? Text("退出全屏", "Exit fullscreen") : Text("全屏", "Fullscreen");
+    private void UpdateFullscreenLabel()
+    {
+        FullscreenIcon.Data = fullscreen ? ExitFullscreenGlyph : EnterFullscreenGlyph;
+        SetButtonLabel(FullscreenButton, fullscreen ? Text("退出全屏", "Exit fullscreen") : Text("全屏", "Fullscreen"), "F11");
+    }
 
     private IntPtr OnMainWindowMessage(IntPtr hwnd, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -151,9 +154,6 @@ public partial class MainWindow
     [DllImport("user32.dll")]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool GetWindowRect(IntPtr window, out NativeRect rect);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr GetForegroundWindow();
 
     [DllImport("user32.dll")]
     private static extern IntPtr MonitorFromWindow(IntPtr window, uint flags);

@@ -16,7 +16,7 @@ public partial class MainWindow
     private readonly DispatcherTimer hidePlaybackHint = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer hideSpeedHint = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer hideSeekHint = new() { Interval = TimeSpan.FromMilliseconds(650) };
-    private readonly ToolTip seekHint = new() { Placement = PlacementMode.Top };
+    private readonly ToolTip seekHint = new() { Placement = PlacementMode.Top, IsHitTestVisible = false };
     private HwndSource? videoSource;
     private Window? inputWindow;
     private bool activationClick;
@@ -26,12 +26,35 @@ public partial class MainWindow
     private Point lastClickCursor;
     private long lastClickTime;
     private NativeRect pressBounds;
+    private const double InactiveControlOpacity = 0.60;
+
+    internal bool HasPlayerFocus => IsActive || inputWindow?.IsActive == true;
+
+    private void OnPlayerActivationChanged(object? sender, EventArgs e) =>
+        Dispatcher.InvokeAsync(UpdateFocusAppearance, DispatcherPriority.Background);
+
+    private void UpdateFocusAppearance()
+    {
+        bool active = HasPlayerFocus;
+        double opacity = active ? 1 : InactiveControlOpacity;
+        ControlsBar.SetResourceReference(BackgroundProperty, active ? "Panel" : "InactivePanel");
+        SeekSlider.SetResourceReference(ForegroundProperty, active ? "Accent" : "InactiveSeekProgress");
+        SeekSlider.SetResourceReference(BorderBrushProperty, active ? "BorderTone" : "InactiveSeekTrack");
+        SeekSlider.SetResourceReference(BackgroundProperty, active ? "Ink" : "InactiveSeekProgress");
+        PlaybackButtons.Opacity = PositionText.Opacity = DurationText.Opacity = SecondaryControls.Opacity = opacity;
+        TopmostButton.Opacity = active || Topmost ? 1 : InactiveControlOpacity;
+        ApplyTitleBar(this);
+    }
 
     private void OnVideoInputLoaded(object sender, RoutedEventArgs e)
     {
         inputWindow = Window.GetWindow(VideoInput);
         if (inputWindow is not null && inputWindow != this)
+        {
             inputWindow.PreviewKeyDown += OnKeyDown;
+            inputWindow.Activated += OnPlayerActivationChanged;
+            inputWindow.Deactivated += OnPlayerActivationChanged;
+        }
         videoSource = PresentationSource.FromVisual(VideoInput) as HwndSource;
         videoSource?.AddHook(OnVideoWindowMessage);
     }
@@ -39,7 +62,11 @@ public partial class MainWindow
     private void OnVideoInputUnloaded(object sender, RoutedEventArgs e)
     {
         if (inputWindow is not null && inputWindow != this)
+        {
             inputWindow.PreviewKeyDown -= OnKeyDown;
+            inputWindow.Activated -= OnPlayerActivationChanged;
+            inputWindow.Deactivated -= OnPlayerActivationChanged;
+        }
         inputWindow = null;
         videoSource?.RemoveHook(OnVideoWindowMessage);
         videoSource = null;
@@ -51,7 +78,7 @@ public partial class MainWindow
         const int leftButtonDown = 0x0201;
         if (message == mouseActivate && ((long)lParam >> 16 & 0xFFFF) == leftButtonDown)
         {
-            activationClick = !IsActive;
+            activationClick = !HasPlayerFocus;
             Dispatcher.InvokeAsync(() => activationClick = false, DispatcherPriority.Background);
         }
         return IntPtr.Zero;
@@ -61,9 +88,11 @@ public partial class MainWindow
     {
         if (!GetCursorPos(out var cursor))
             return;
-        suppressClick = Current.ActivateOnFirstClick && (activationClick || !IsActive &&
-            GetForegroundWindow() != videoSource?.Handle);
+        suppressClick = Current.ActivateOnFirstClick && (activationClick || !HasPlayerFocus);
         activationClick = false;
+        // The video overlay has its own HWND. Activate its owner so the player title bar regains focus too.
+        if (!IsActive)
+            Activate();
         pressCursor = new Point(cursor.X, cursor.Y);
         GetWindowRect(new WindowInteropHelper(this).Handle, out pressBounds);
         draggingVideo = false;
@@ -131,18 +160,46 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private void ShowPlaybackHint(string label)
+    private void ShowPlaybackHint(string label, System.Windows.Media.Geometry? icon = null)
     {
+        PlaybackHintIcon.Data = icon;
+        PlaybackHintIcon.Visibility = icon is null ? Visibility.Collapsed : Visibility.Visible;
         PlaybackHintText.Text = label;
         PlaybackHint.Visibility = Visibility.Visible;
         Restart(hidePlaybackHint);
     }
 
-    private void ShowSeekHint()
+    private Track? SeekTrack => SeekSlider.Template.FindName("PART_Track", SeekSlider) as Track;
+
+    private void OnSeekHover(object sender, MouseEventArgs e)
     {
-        seekHint.Content = FormatTime((long)SeekSlider.Value);
-        seekHint.PlacementTarget = (SeekSlider.Template.FindName("PART_Track", SeekSlider) as Track)?.Thumb ?? (UIElement)SeekSlider;
+        if (!SeekSlider.IsEnabled || seeking || hideSeekHint.IsEnabled || SeekTrack is not { } track)
+            return;
+        var point = e.GetPosition(track);
+        var target = track.ValueFromPoint(point);
+        if (!double.IsFinite(target))
+            return;
+        seekHint.Content = FormatTime((long)Math.Clamp(target, SeekSlider.Minimum, SeekSlider.Maximum));
+        seekHint.PlacementTarget = SeekSlider;
+        seekHint.PlacementRectangle = new Rect(e.GetPosition(SeekSlider).X, 0, 1, SeekSlider.ActualHeight);
         seekHint.IsOpen = true;
+    }
+
+    private void OnSeekLeave(object sender, MouseEventArgs e)
+    {
+        if (!seeking && !hideSeekHint.IsEnabled)
+            seekHint.IsOpen = false;
+    }
+
+    private void ShowSeekResult()
+    {
+        string status = player?.IsPlaying == true ? Text("播放中", "Playing") : Text("已暂停", "Paused");
+        seekHint.Content = $"{FormatTime((long)SeekSlider.Value)} · {status}";
+        seekHint.PlacementTarget = SeekTrack?.Thumb ?? (UIElement)SeekSlider;
+        seekHint.PlacementRectangle = Rect.Empty;
+        seekHint.IsOpen = true;
+        if (!seeking)
+            Restart(hideSeekHint);
     }
 
     private static void Restart(DispatcherTimer timer)

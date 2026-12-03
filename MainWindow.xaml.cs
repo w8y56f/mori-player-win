@@ -1,9 +1,10 @@
-using System.IO;
+﻿using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Interop;
+using Geometry = System.Windows.Media.Geometry;
 using System.Windows.Threading;
 using LibVLCSharp.Shared;
 using Microsoft.Win32;
@@ -13,6 +14,14 @@ namespace MoriPlayer;
 
 public partial class MainWindow : Window
 {
+    private static readonly Geometry PlayGlyph = CreateGlyph("M6,3 L19,11 6,19 Z");
+    private static readonly Geometry PauseGlyph = CreateGlyph("M5,3 H9 V19 H5 Z M13,3 H17 V19 H13 Z");
+    private static readonly Geometry VolumeGlyph = CreateGlyph("M2,8 H6 L11,4 V20 L6,16 H2 Z M14,8 Q18,12 14,16 M17,5 Q23,12 17,19");
+    private static readonly Geometry MutedGlyph = CreateGlyph("M2,8 H6 L11,4 V20 L6,16 H2 Z M15,9 L21,15 M21,9 L15,15");
+    private int restoreVolume = 70;
+    private static readonly Geometry PinGlyph = CreateGlyph("M6,3 H16 Q18,3 17,5 L14,8 V12 L17,15 Q19,18 16,18 H12 V23 L11,25 10,23 V18 H6 Q3,18 5,15 L8,12 V8 L5,5 Q4,3 6,3 Z");
+    private static readonly Geometry EnterFullscreenGlyph = CreateGlyph("M3,9 V3 H9 M3,3 L9,9 M13,13 L19,19 M13,19 H19 V13");
+    private static readonly Geometry ExitFullscreenGlyph = CreateGlyph("M3,3 L9,9 M3,9 H9 V3 M13,19 V13 H19 M13,13 L19,19");
     private static readonly float[] Rates = Enumerable.Range(1, 16).Select(step => step / 4f).ToArray();
     private readonly DispatcherTimer refresh = new() { Interval = TimeSpan.FromMilliseconds(200) };
     private LibVLC? engine;
@@ -26,12 +35,18 @@ public partial class MainWindow : Window
     private DateTime nextPositionSave;
     private bool loaded;
     private bool playbackError;
+    private long displayedDuration;
     public MainWindow(string? startupPath)
     {
         InitializeComponent();
+        restoreVolume = Current.LastAudibleVolume;
         ContextMenu = MakeContextMenu();
         VideoInput.ContextMenu = MakeContextMenu();
         ControlsBar.ContextMenu = MakeContextMenu();
+        PinIcon.Data = PinGlyph;
+        Activated += OnPlayerActivationChanged;
+        Deactivated += OnPlayerActivationChanged;
+        UpdateFocusAppearance();
         VolumeSlider.Value = Current.FixedVolume ? Current.InitialVolume : Current.LastVolume;
         Changed += ApplySettings;
         ApplySettings();
@@ -57,6 +72,7 @@ public partial class MainWindow : Window
         };
         SourceInitialized += (_, _) =>
         {
+            ApplyTitleBar(this);
             mainSource = PresentationSource.FromVisual(this) as HwndSource;
             mainSource?.AddHook(OnMainWindowMessage);
         };
@@ -67,18 +83,27 @@ public partial class MainWindow : Window
         var menu = new ContextMenu();
         var settings = new MenuItem();
         var topmost = new MenuItem { IsCheckable = true };
+        var play = new MenuItem();
+        var mute = new MenuItem();
         var newWindow = new MenuItem { InputGestureText = "Ctrl+N" };
         settings.Click += (_, _) => ((App)Application.Current).OpenSettings();
-        topmost.Click += (_, _) => Topmost = topmost.IsChecked;
+        topmost.Click += (_, _) => ToggleTopmost();
+        play.Click += OnPlay;
+        mute.Click += OnMute;
         newWindow.Click += (_, _) => ((App)Application.Current).OpenPlayer();
         menu.Items.Add(settings);
         menu.Items.Add(topmost);
+        menu.Items.Add(play);
+        menu.Items.Add(mute);
         menu.Items.Add(newWindow);
         menu.Opened += (_, _) =>
         {
-            settings.Header = Text("设置", "Settings");
-            topmost.Header = Text("窗口置顶", "Always on top");
+            settings.Header = Text("设置…", "Settings...");
+            topmost.Header = Topmost ? Text("取消置顶", "Unpin window") : Text("置顶窗口", "Pin window");
             topmost.IsChecked = Topmost;
+            play.Header = player?.IsPlaying == true ? Text("暂停", "Pause") : Text("播放", "Play");
+            play.IsEnabled = media is not null && Welcome.Visibility == Visibility.Collapsed;
+            mute.Header = VolumeSlider.Value < 1 ? Text("取消静音", "Unmute") : Text("静音", "Mute");
             newWindow.Header = Text("新建播放窗口", "New player window");
             newWindow.Visibility = Current.MultipleWindows ? Visibility.Visible : Visibility.Collapsed;
         };
@@ -87,14 +112,16 @@ public partial class MainWindow : Window
 
     private void ApplySettings()
     {
-        OpenButton.Content = Text("打开", "Open");
+        SetButtonLabel(OpenButton, Text("打开文件", "Open file"), "Ctrl+O");
         WelcomeOpen.Content = Text("打开文件", "Open file");
-        StopButton.Content = Text("停止", "Stop");
-        BackButton.Content = Text($"−{Current.SkipSeconds} 秒", $"−{Current.SkipSeconds} s");
-        ForwardButton.Content = Text($"+{Current.SkipSeconds} 秒", $"+{Current.SkipSeconds} s");
-        PlayButton.ToolTip = Text("空格", "Space");
+        SetButtonLabel(StopButton, Text("停止", "Stop"));
+        BackSeconds.Text = ForwardSeconds.Text = Current.SkipSeconds.ToString();
+        SetButtonLabel(BackButton, Text($"快退 {Current.SkipSeconds} 秒", $"Back {Current.SkipSeconds} s"), "←");
+        SetButtonLabel(ForwardButton, Text($"快进 {Current.SkipSeconds} 秒", $"Forward {Current.SkipSeconds} s"), "→");
+        UpdateTopmostButton();
         System.Windows.Automation.AutomationProperties.SetName(SeekSlider, Text("播放进度", "Playback position"));
         System.Windows.Automation.AutomationProperties.SetName(VolumeSlider, Text("音量", "Volume"));
+        UpdateVolumeButton();
         System.Windows.Automation.AutomationProperties.SetName(RateBox, Text("播放速度", "Playback speed"));
         if (!playbackError)
             Message.Text = Text("打开或拖入本地视频、音频", "Open or drop a local video or audio file");
@@ -103,12 +130,42 @@ public partial class MainWindow : Window
         RefreshPlayback();
     }
 
+    private static Geometry CreateGlyph(string path)
+    {
+        var geometry = Geometry.Parse(path);
+        geometry.Freeze();
+        return geometry;
+    }
+
+    private static void SetButtonLabel(Button button, string label, string? shortcut = null)
+    {
+        System.Windows.Automation.AutomationProperties.SetName(button, label);
+        button.ToolTip = shortcut is null ? label : $"{label} ({shortcut})";
+    }
+
+    private void OnTopmost(object sender, RoutedEventArgs e) => ToggleTopmost();
+
+    private void ToggleTopmost()
+    {
+        Topmost = !Topmost;
+        UpdateTopmostButton();
+    }
+
+    private void UpdateTopmostButton()
+    {
+        TopmostButton.SetResourceReference(BackgroundProperty, Topmost ? "PinnedFill" : "ButtonFill");
+        TopmostButton.SetResourceReference(ForegroundProperty, Topmost ? "PinnedInk" : "Ink");
+        TopmostButton.Opacity = Topmost || HasPlayerFocus ? 1 : InactiveControlOpacity;
+        SetButtonLabel(TopmostButton, Topmost ? Text("取消置顶", "Disable always on top") : Text("窗口置顶", "Always on top"));
+    }
+
     private void OnOpen(object sender, RoutedEventArgs e)
     {
         var dialog = new OpenFileDialog
         {
             Filter = Text("视频和音频", "Video and audio") +
-                "|*.mp4;*.mkv;*.mov;*.avi;*.wmv;*.mpg;*.mpeg;*.flv;*.rm;*.rmvb;*.webm;*.mp3;*.wav;*.flac;*.m4a;*.aac;*.ogg;*.opus|" +
+                "|" + string.Join(";", FileAssociations.VideoExtensions.Select(extension => "*" + extension)) +
+                ";*.mp3;*.wav;*.flac;*.m4a;*.aac;*.ogg;*.opus|" +
                 Text("所有文件", "All files") + "|*.*"
         };
         if (dialog.ShowDialog(this) != true)
@@ -134,7 +191,8 @@ public partial class MainWindow : Window
             if (player is null)
             {
                 Core.Initialize(Path.Combine(AppContext.BaseDirectory, "libvlc", "win-x64"));
-                engine ??= new LibVLC("--no-video-title-show", "--no-sub-autodetect-file");
+                // A short file buffer limits audible gaps when VLC resynchronizes after a rate change.
+                engine ??= new LibVLC("--no-video-title-show", "--no-sub-autodetect-file", "--file-caching=80");
                 player = new MediaPlayer(engine);
                 player.EnableMouseInput = false;
                 player.EnableKeyInput = false;
@@ -157,7 +215,7 @@ public partial class MainWindow : Window
             playbackError = false;
             awaitingVideoSize = !manuallySized;
             media = new Media(engine!, currentPath, FromType.FromPath);
-            Title = $"{Path.GetFileName(path)} — Mori Player";
+            Title = $"{Path.GetFileName(path)} - Mori Player";
             Welcome.Visibility = Visibility.Collapsed;
             Video.Visibility = Visibility.Visible;
             UpdateControlsHost();
@@ -215,9 +273,13 @@ public partial class MainWindow : Window
         }
         PlayButton.IsEnabled = open;
         StopButton.IsEnabled = open;
-        PlayButton.Content = player?.IsPlaying == true ? Text("暂停", "Pause") : Text("播放", "Play");
+        bool playing = player?.IsPlaying == true;
+        SeekSlider.Tag = playing ? "Playing" : "Paused";
+        PlayIcon.Data = playing ? PauseGlyph : PlayGlyph;
+        SetButtonLabel(PlayButton, playing ? Text("暂停", "Pause") : Text("播放", "Play"), Text("空格", "Space"));
         SeekSlider.IsEnabled = BackButton.IsEnabled = ForwardButton.IsEnabled = canSeek;
         long duration = open ? Math.Max(0, player!.Length) : 0;
+        displayedDuration = duration;
         long position = open && player!.State is not (VLCState.Stopped or VLCState.Ended)
             ? Math.Max(0, player.Time) : 0;
         updatingProgress = true;
@@ -225,9 +287,7 @@ public partial class MainWindow : Window
         if (!seeking)
             SeekSlider.Value = Math.Min(position, SeekSlider.Maximum);
         updatingProgress = false;
-        PositionText.Text = FormatTime((long)SeekSlider.Value);
-        DurationText.Text = FormatTime(duration);
-        VolumeText.Text = $"{VolumeSlider.Value:0}%";
+        UpdateTimeLabels((long)SeekSlider.Value);
     }
 
     private void SavePosition()
@@ -262,6 +322,12 @@ public partial class MainWindow : Window
             SaveLater();
     }
 
+    private void UpdateTimeLabels(long position)
+    {
+        PositionText.Text = $"{FormatTime(position)} / {FormatTime(displayedDuration)}";
+        DurationText.Text = $"−{FormatTime(Math.Max(0, displayedDuration - position))}";
+    }
+
     private static string FormatTime(long milliseconds)
     {
         var time = TimeSpan.FromMilliseconds(milliseconds);
@@ -278,13 +344,13 @@ public partial class MainWindow : Window
         {
             SavePosition();
             player.SetPause(true);
-            ShowPlaybackHint(Text("暂停", "Paused"));
+            ShowPlaybackHint(Text("已暂停", "Paused"));
         }
         else if (player.State == VLCState.Paused)
         {
             player.SetPause(false);
             ApplyRate();
-            ShowPlaybackHint(Text("播放", "Playing"));
+            ShowPlaybackHint(Text("正在播放", "Playing"));
         }
         else if (player.State is not (VLCState.Opening or VLCState.Buffering))
         {
@@ -296,7 +362,7 @@ public partial class MainWindow : Window
             {
                 ApplyRate();
                 refresh.Start();
-                ShowPlaybackHint(Text("播放", "Playing"));
+                ShowPlaybackHint(Text("正在播放", "Playing"));
             }
         }
         RefreshPlayback();
@@ -325,21 +391,22 @@ public partial class MainWindow : Window
 
     private void OnSeekPreview(object sender, MouseButtonEventArgs e)
     {
-        if (!SeekSlider.IsEnabled)
+        if (!SeekSlider.IsEnabled || SeekTrack is not { } track || track.Thumb.IsMouseOver)
             return;
-        Dispatcher.InvokeAsync(() =>
-        {
-            ShowSeekHint();
-            if (!seeking)
-                Restart(hideSeekHint);
-        }, DispatcherPriority.Input);
+        double target = track.ValueFromPoint(e.GetPosition(track));
+        if (!double.IsFinite(target))
+            return;
+        SeekSlider.Focus();
+        SeekSlider.Value = Math.Clamp(target, SeekSlider.Minimum, SeekSlider.Maximum);
+        ShowSeekResult();
+        e.Handled = true;
     }
 
     private void OnSeekStart(object sender, DragStartedEventArgs e)
     {
         seeking = true;
         hideSeekHint.Stop();
-        ShowSeekHint();
+        ShowSeekResult();
     }
 
     private void OnSeekEnd(object sender, DragCompletedEventArgs e)
@@ -349,31 +416,53 @@ public partial class MainWindow : Window
         seeking = false;
         if (!e.Canceled && player?.IsSeekable == true)
             player.Time = (long)SeekSlider.Value;
-        seekHint.IsOpen = false;
+        if (!e.Canceled)
+            ShowSeekResult();
+        else
+            seekHint.IsOpen = false;
     }
 
     private void OnSeekChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (updatingProgress || PositionText is null)
             return;
-        PositionText.Text = FormatTime((long)e.NewValue);
+        UpdateTimeLabels((long)e.NewValue);
         if (seeking)
-            ShowSeekHint();
+            ShowSeekResult();
         if (!seeking && player?.IsSeekable == true)
             player.Time = (long)e.NewValue;
     }
 
     private void OnVolumeChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
+        if (e.NewValue >= 1)
+            restoreVolume = (int)e.NewValue;
         if (VolumeText is not null)
-            VolumeText.Text = $"{e.NewValue:0}%";
+        {
+            UpdateVolumeButton();
+            if (loaded && media is not null)
+                ShowPlaybackHint($"{Text("音量", "Volume")} {VolumeText.Text}", VolumeIcon.Data);
+        }
         if (player is not null)
             player.Volume = (int)e.NewValue;
         if (loaded && !Current.FixedVolume)
         {
             Current.LastVolume = (int)e.NewValue;
+            Current.LastAudibleVolume = restoreVolume;
             SaveLater();
         }
+    }
+
+    private void OnMute(object sender, RoutedEventArgs e) =>
+        VolumeSlider.Value = VolumeSlider.Value >= 1 ? 0 : restoreVolume;
+
+    private void UpdateVolumeButton()
+    {
+        bool muted = VolumeSlider.Value < 1;
+        VolumeIcon.Data = muted ? MutedGlyph : VolumeGlyph;
+        SetButtonLabel(MuteButton, muted ? Text("取消静音", "Unmute") : Text("静音", "Mute"));
+        VolumeText.Text = $"{(int)VolumeSlider.Value}%";
+        VolumeSlider.ToolTip = VolumeText.Text;
     }
 
     private void OnRateChanged(object sender, SelectionChangedEventArgs e)
