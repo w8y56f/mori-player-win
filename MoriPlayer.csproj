@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets/Mori.ico</ApplicationIcon>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -20,6 +21,7 @@
     <Using Remove="System.Windows.Forms" />
     <Using Remove="System.Drawing" />
     <Resource Include="Assets/Mori.png" />
+    <Resource Include="Assets/Mori.ico" />
     <None Update="ThirdParty/NOTICE.txt;ThirdParty/LGPL-2.1.txt;ThirdParty/GPL-2.0.txt" CopyToPublishDirectory="PreserveNewest" />
     <VlcWindowsX64ExcludeFiles Include="*.lib" />
     <PackageReference Include="LibVLCSharp.WPF" Version="3.10.2" />

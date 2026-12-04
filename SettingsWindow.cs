@@ -23,6 +23,7 @@ internal sealed class SettingsWindow : Window
 
     public SettingsWindow()
     {
+        Icon = BitmapFrame.Create(new Uri("pack://application:,,,/Assets/Mori.ico"));
         Width = 650;
         Height = 660;
         MinWidth = 510;
