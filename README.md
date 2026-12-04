@@ -1,8 +1,10 @@
 # Mori Player for Windows
 
+简体中文 · [English](README.en.md) · [macOS 版 Mori Player](https://github.com/w8y56f/mori-player)
+
 基于 WPF 和 LibVLC 的本地视频、音频播放器。首版构建目标为 Windows 11 x64，Windows 11 ARM 也可通过 x64 仿真运行。
 
-解压便携包后双击 `MoriPlayer.exe`。压缩包包含 .NET 桌面运行时和 VLC 内核。
+从 [GitHub Releases](https://github.com/w8y56f/mori-player-win/releases) 下载 `MoriPlayer-Windows-x64.zip`，完整解压后双击 `MoriPlayer.exe`。压缩包包含 .NET 桌面运行时和 VLC 内核。
 
 | 操作 | 快捷键 |
 | --- | --- |
@@ -16,7 +18,9 @@
 | 设置 | 右键点击播放器，选择「设置」 |
 | 新建播放窗口 | Ctrl+N，需先在通用设置中开启多窗口 |
 
-设置可调整语言、主题、续播、初始音量和窗口行为。语言和主题默认跟随系统。外挂字幕后续实现。
+控制栏支持播放历史、音频波形和字幕。波形可以查看音量变化并跳转到指定时间。播放器会尝试自动加载视频旁的同名字幕，也可通过菜单选择或直接拖入字幕文件。外挂 SRT 支持调整字号。
+
+设置可调整语言、主题、播放历史与续播、初始音量和窗口行为。语言和主题默认跟随系统。
 
 ## 构建
 

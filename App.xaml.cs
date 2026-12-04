@@ -28,6 +28,9 @@ public partial class App : Application
 
     public void OpenPlayer(string? path = null)
     {
+        if (ActivateSettings())
+            return;
+
         var player = new MainWindow(path);
         players.Add(player);
         player.Closed += (_, _) =>
@@ -41,16 +44,46 @@ public partial class App : Application
         player.Show();
     }
 
-    public void OpenSettings()
+    public void OpenSettings(MainWindow? owner = null)
+    {
+        if (ActivateSettings())
+            return;
+
+        owner ??= players.FirstOrDefault(player => player.HasPlayerFocus)
+            ?? players.FirstOrDefault(player => player.IsVisible && player.WindowState != WindowState.Minimized);
+        settings = new SettingsWindow
+        {
+            Owner = owner,
+            WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner
+        };
+        // An owned dialog inherits the pinned owner's topmost position in Windows.
+        var pinnedPlayers = players.Where(player => player.Topmost).ToArray();
+        try
+        {
+            foreach (var player in pinnedPlayers)
+                player.Topmost = false;
+            settings.ShowDialog();
+        }
+        finally
+        {
+            settings = null;
+            foreach (var player in pinnedPlayers.Where(players.Contains))
+            {
+                player.Topmost = true;
+                player.UpdateTopmostButton();
+            }
+        }
+    }
+
+    private bool ActivateSettings()
     {
         if (settings is null)
-        {
-            settings = new SettingsWindow();
-            settings.Closed += (_, _) => settings = null;
-            settings.Show();
-        }
-        settings.Topmost = players.Any(player => player.Topmost);
+            return false;
+
+        if (settings.WindowState == WindowState.Minimized)
+            settings.WindowState = WindowState.Normal;
         settings.Activate();
+        return true;
     }
 
     public void RefreshShortcuts() => settings?.RefreshShortcuts();
@@ -82,6 +115,9 @@ public partial class App : Application
 
     private void OpenFromTray()
     {
+        if (ActivateSettings())
+            return;
+
         if (players.FirstOrDefault() is not { } player)
         {
             OpenPlayer();

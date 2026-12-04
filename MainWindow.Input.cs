@@ -12,7 +12,7 @@ namespace MoriPlayer;
 public partial class MainWindow
 {
     private readonly DispatcherTimer singleClick = new();
-    private readonly DispatcherTimer hideControls = new() { Interval = TimeSpan.FromSeconds(2) };
+    private readonly DispatcherTimer hideControls = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer hidePlaybackHint = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer hideSpeedHint = new() { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer hideSeekHint = new() { Interval = TimeSpan.FromMilliseconds(650) };
@@ -27,6 +27,7 @@ public partial class MainWindow
     private long lastClickTime;
     private NativeRect pressBounds;
     private const double InactiveControlOpacity = 0.60;
+    private const double DisabledControlOpacity = 0.40;
 
     internal bool HasPlayerFocus => IsActive || inputWindow?.IsActive == true;
 
@@ -41,10 +42,15 @@ public partial class MainWindow
         SeekSlider.SetResourceReference(ForegroundProperty, active ? "Accent" : "InactiveSeekProgress");
         SeekSlider.SetResourceReference(BorderBrushProperty, active ? "BorderTone" : "InactiveSeekTrack");
         SeekSlider.SetResourceReference(BackgroundProperty, active ? "Ink" : "InactiveSeekProgress");
-        PlaybackButtons.Opacity = PositionText.Opacity = DurationText.Opacity = SecondaryControls.Opacity = opacity;
+        PlaybackButtons.Opacity = SecondaryControls.Opacity = opacity;
+        UpdateTimeLabelOpacity();
         TopmostButton.Opacity = active || Topmost ? 1 : InactiveControlOpacity;
         ApplyTitleBar(this);
     }
+
+    private void UpdateTimeLabelOpacity() =>
+        PositionText.Opacity = DurationText.Opacity =
+            (HasPlayerFocus ? 1 : InactiveControlOpacity) * (RateBox.IsEnabled ? 1 : DisabledControlOpacity);
 
     private void OnVideoInputLoaded(object sender, RoutedEventArgs e)
     {
@@ -127,8 +133,7 @@ public partial class MainWindow
                 SystemParameters.MinimumVerticalDragDistance))
         {
             singleClick.Stop();
-            if (!fullscreen)
-                WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+            ToggleFullscreen();
         }
         else
         {
@@ -160,9 +165,12 @@ public partial class MainWindow
         e.Handled = true;
     }
 
-    private void ShowPlaybackHint(string label, System.Windows.Media.Geometry? icon = null)
+    private void ShowPlaybackHint(string label, System.Windows.Media.Geometry? icon = null, string? detail = null)
     {
+        PlaybackHintDetail.Text = detail;
+        PlaybackHintDetail.Visibility = detail is null ? Visibility.Collapsed : Visibility.Visible;
         PlaybackHintIcon.Data = icon;
+        PlaybackHintIcon.Fill = ReferenceEquals(icon, SubtitleGlyph) ? null : System.Windows.Media.Brushes.White;
         PlaybackHintIcon.Visibility = icon is null ? Visibility.Collapsed : Visibility.Visible;
         PlaybackHintText.Text = label;
         PlaybackHint.Visibility = Visibility.Visible;
@@ -222,8 +230,9 @@ public partial class MainWindow
             PlayerLayout.Children.Insert(0, ControlsBar);
         }
         ControlsBar.Visibility = Visibility.Visible;
+        UpdateHistoryLayout();
         hideControls.Stop();
-        if (overlay)
+        if (overlay && HistoryPanel.Visibility != Visibility.Visible)
             hideControls.Start();
     }
 
@@ -232,12 +241,15 @@ public partial class MainWindow
         if (!fullscreen || !VideoOverlay.Children.Contains(ControlsBar))
             return;
         ControlsBar.Visibility = Visibility.Visible;
-        Restart(hideControls);
+        if (HistoryPanel.Visibility != Visibility.Visible)
+            Restart(hideControls);
     }
 
     private void HideFullscreenControls()
     {
-        if (ControlsBar.IsMouseOver || ControlsBar.IsMouseCaptureWithin || seeking || RateBox.IsDropDownOpen)
+        if (ControlsBar.IsMouseOver || ControlsBar.IsMouseCaptureWithin || seeking || RateBox.IsDropDownOpen ||
+            SubtitleButton.ContextMenu?.IsOpen == true ||
+            HistoryPanel.Visibility == Visibility.Visible)
             return;
         hideControls.Stop();
         ControlsBar.Visibility = Visibility.Collapsed;

@@ -2,6 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vlc="clr-namespace:LibVLCSharp.WPF;assembly=LibVLCSharp.WPF"
+        xmlns:local="clr-namespace:MoriPlayer"
         Title="Mori Player" Icon="Assets/Mori.png" Width="980" Height="630" MinWidth="620" MinHeight="370"
         WindowStartupLocation="CenterScreen" Background="{DynamicResource Canvas}" Foreground="{DynamicResource Ink}"
         AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop"
@@ -25,19 +26,110 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="6"
-                                BorderBrush="Transparent" BorderThickness="1">
+                        <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="6">
                             <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
                         </Border>
                         <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Surface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
-                            </Trigger>
                             <Trigger Property="IsPressed" Value="True">
                                 <Setter TargetName="Surface" Property="Background" Value="{DynamicResource Panel}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="TransparentIconButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="PlaybackRateBox" TargetType="ComboBox">
+            <Setter Property="Width" Value="66"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+            <Setter Property="FontFamily" Value="Consolas"/>
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="ItemContainerStyle">
+                <Setter.Value>
+                    <Style TargetType="ComboBoxItem">
+                        <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ComboBoxItem">
+                                    <Border x:Name="Row" Background="Transparent" CornerRadius="4" Padding="6,4">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="14"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Path x:Name="Checkmark" Data="M 1,4 L 3.5,6.5 L 8,2"
+                                                  Stroke="{DynamicResource Accent}" StrokeThickness="1.5"
+                                                  StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                  VerticalAlignment="Center" Visibility="Hidden"/>
+                                            <ContentPresenter Grid.Column="1" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsHighlighted" Value="True">
+                                            <Setter TargetName="Row" Property="Background" Value="{DynamicResource ButtonFill}"/>
+                                        </Trigger>
+                                        <Trigger Property="IsSelected" Value="True">
+                                            <Setter TargetName="Checkmark" Property="Visibility" Value="Visible"/>
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </Setter.Value>
+            </Setter>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ComboBox">
+                        <Grid>
+                            <Border x:Name="Surface" Background="Transparent" CornerRadius="6"/>
+                            <ToggleButton Focusable="False" ClickMode="Press"
+                                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border Background="Transparent"/>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                        IsHitTestVisible="False">
+                                <ContentPresenter Content="{TemplateBinding SelectionBoxItem}"
+                                                  ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"/>
+                                <Path Data="M 1,1 L 5,4.5 L 9,1" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.5"
+                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Margin="5,0,0,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Popup x:Name="PART_Popup" Placement="Top" VerticalOffset="-4" AllowsTransparency="True"
+                                   IsOpen="{TemplateBinding IsDropDownOpen}" Focusable="False">
+                                <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource BorderTone}"
+                                        BorderThickness="1" CornerRadius="6" Padding="3" MinWidth="{TemplateBinding ActualWidth}"
+                                        MaxHeight="{TemplateBinding MaxDropDownHeight}">
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                  CanContentScroll="True" KeyboardNavigation.DirectionalNavigation="Contained">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ButtonFill}"/>
+                            </Trigger>
+                            <Trigger Property="IsDropDownOpen" Value="True">
+                                <Setter TargetName="Surface" Property="Background" Value="{DynamicResource ButtonFill}"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -130,8 +222,9 @@
             </Setter>
         </Style>
     </Window.Resources>
-    <DockPanel x:Name="PlayerLayout" MouseMove="OnPlayerMouseMove">
-        <Border x:Name="ControlsBar" DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" Padding="10,7">
+    <DockPanel x:Name="PlayerLayout" MouseMove="OnPlayerMouseMove" SizeChanged="OnPlayerLayoutSizeChanged">
+        <Border x:Name="ControlsBar" DockPanel.Dock="Bottom" Background="{DynamicResource Panel}" Padding="10,7"
+                SizeChanged="OnControlsBarSizeChanged">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto"/>
@@ -140,6 +233,11 @@
                     <ColumnDefinition Width="Auto"/>
                     <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal">
                     <StackPanel x:Name="PlaybackButtons" Orientation="Horizontal">
                         <Button x:Name="BackButton" Style="{StaticResource IconButton}" Click="OnBack">
@@ -176,8 +274,15 @@
                         </Button>
                     </StackPanel>
                     <Button x:Name="TopmostButton" Style="{StaticResource IconButton}" Click="OnTopmost">
-                        <Path x:Name="PinIcon" Width="15" Height="16" Stretch="Uniform"
-                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        <Grid>
+                            <Path x:Name="UnpinnedIcon" Width="15" Height="16" Stretch="Uniform"
+                                  Data="M7,3 H17 L14,6 V10 L17,13 V14 M7,11 L5,13 V16 H14 M11,16 V22 M3,3 L21,21"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.25" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                  StrokeLineJoin="Round"/>
+                            <Path x:Name="PinIcon" Width="15" Height="16" Stretch="Uniform" Visibility="Collapsed"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                        </Grid>
                     </Button>
                 </StackPanel>
                 <TextBlock x:Name="PositionText" Grid.Column="1" FontFamily="Consolas" VerticalAlignment="Center" Margin="5,0,8,0"/>
@@ -188,8 +293,32 @@
                 <TextBlock x:Name="DurationText" Grid.Column="3" FontFamily="Consolas" TextAlignment="Right"
                            VerticalAlignment="Center" Margin="8,0,5,0"/>
                 <StackPanel x:Name="SecondaryControls" Grid.Column="4" Orientation="Horizontal" VerticalAlignment="Center">
-                    <ComboBox x:Name="RateBox" Width="72" Margin="4,0" VerticalAlignment="Center" SelectionChanged="OnRateChanged"/>
-                    <Button x:Name="MuteButton" Style="{StaticResource IconButton}" Width="27" Click="OnMute">
+                    <ComboBox x:Name="RateBox" Style="{StaticResource PlaybackRateBox}" Margin="4,0"
+                              VerticalAlignment="Center" SelectionChanged="OnRateChanged"/>
+                    <Button x:Name="WaveformButton" Width="27" IsEnabled="False" Click="OnToggleWaveform">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=WaveformRow}" Value="Visible">
+                                        <Setter Property="Background" Value="{DynamicResource PinnedFill}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource PinnedInk}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Path Data="M2,9 V12 M5.5,6 V15 M9,2 V19 M12.5,6.5 V14.5 M16,4 V17 M19.5,8 V13"
+                              Width="16" Height="17" Stretch="Uniform" StrokeThickness="1.45"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                    <Button x:Name="SubtitleButton" Style="{StaticResource TransparentIconButton}" Width="27"
+                            IsEnabled="False" Click="OnSubtitleMenu">
+                        <Path Data="M3,2 H19 Q21,2 21,4 V14 Q21,16 19,16 H9 L4,20 V16 H3 Q1,16 1,14 V4 Q1,2 3,2 Z M5,8 H9 M12,8 H17 M5,12 H11 M14,12 H17"
+                              Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5" StrokeLineJoin="Round"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                    <Button x:Name="MuteButton" Style="{StaticResource TransparentIconButton}" Width="27" Click="OnMute">
                         <Path x:Name="VolumeIcon" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5"
                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
@@ -200,49 +329,180 @@
                             VerticalAlignment="Center" Margin="4,0" ValueChanged="OnVolumeChanged"/>
                     <TextBlock x:Name="VolumeText" Width="35" TextAlignment="Right" FontFamily="Consolas"
                                VerticalAlignment="Center" Margin="0,0,4,0"/>
-                    <Button x:Name="OpenButton" Style="{StaticResource IconButton}" Click="OnOpen">
+                    <Button x:Name="OpenButton" Style="{StaticResource TransparentIconButton}" Click="OnOpen">
                         <Path Data="M2,6 L2,16 16,16 19,8 10,8 8,5 3,5 Z" Width="19" Height="17" Stretch="Uniform" StrokeThickness="1.6"
                               StrokeLineJoin="Round" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                     </Button>
-                    <Button x:Name="FullscreenButton" Style="{StaticResource IconButton}" Click="OnFullscreen">
-                        <Path x:Name="FullscreenIcon" Width="15" Height="15" Stretch="Uniform" StrokeThickness="1.8"
+                    <Button x:Name="FullscreenButton" Style="{StaticResource TransparentIconButton}" Click="OnFullscreen">
+                        <Path x:Name="FullscreenIcon" Width="14" Height="14" Stretch="Uniform" StrokeThickness="1.8"
+                              StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                              Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
+                    </Button>
+                    <Button x:Name="HistoryButton" Click="OnToggleHistory">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource IconButton}">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Visibility, ElementName=HistoryPanel}" Value="Visible">
+                                        <Setter Property="Background" Value="{DynamicResource PinnedFill}"/>
+                                        <Setter Property="Foreground" Value="{DynamicResource PinnedInk}"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                        <Path Data="M2,5 H15 M2,10 H9 M2,15 H7 M19,14 A5,5 0 1 1 9,14 A5,5 0 1 1 19,14 M14,11 V14 L16,15"
+                              Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.7"
                               StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                               Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"/>
                     </Button>
                 </StackPanel>
+                <Grid x:Name="WaveformRow" Grid.Row="1" Grid.Column="2" Height="44" Margin="7.5,4,7.5,0"
+                      Background="Transparent" Visibility="Collapsed" MouseLeftButtonDown="OnWaveformSeek"
+                      MouseMove="OnWaveformHover" MouseLeave="OnWaveformLeave">
+                    <local:WaveformView x:Name="WaveformPlot" WaveBrush="{DynamicResource Accent}" PlayheadBrush="{DynamicResource Ink}"
+                                        Position="{Binding Value, ElementName=SeekSlider}" Duration="{Binding Maximum, ElementName=SeekSlider}"/>
+                    <TextBlock x:Name="WaveformStatus" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    <Canvas IsHitTestVisible="False">
+                        <Border x:Name="WaveformTimeBadge" Canvas.Top="-2" Background="#EF181818" CornerRadius="5"
+                                Padding="6,2" Visibility="Collapsed">
+                            <TextBlock x:Name="WaveformTimeText" Foreground="White" FontWeight="SemiBold"/>
+                        </Border>
+                    </Canvas>
+                </Grid>
             </Grid>
         </Border>
-        <Grid Background="Black">
-            <vlc:VideoView x:Name="Video" Visibility="Hidden">
-                <Grid x:Name="VideoOverlay" MouseMove="OnPlayerMouseMove">
-                    <Border x:Name="VideoInput" Background="#01000000" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop"
-                            Loaded="OnVideoInputLoaded" Unloaded="OnVideoInputUnloaded"
-                            MouseLeftButtonDown="OnVideoDown" MouseLeftButtonUp="OnVideoUp" MouseMove="OnVideoMove"
-                            MouseWheel="OnVideoWheel"/>
-                    <Border x:Name="PlaybackHint" Visibility="Collapsed" IsHitTestVisible="False"
-                            Background="#CC142019" CornerRadius="8" Padding="18,10"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal">
-                            <Path x:Name="PlaybackHintIcon" Visibility="Collapsed" Width="22" Height="22"
-                                  VerticalAlignment="Center" Margin="0,0,8,0" Stretch="Uniform"
-                                  Fill="White" Stroke="White" StrokeThickness="1.5" StrokeLineJoin="Round"/>
-                            <TextBlock x:Name="PlaybackHintText" Foreground="White" FontSize="18"/>
-                        </StackPanel>
-                    </Border>
-                    <Border x:Name="SpeedHint" Visibility="Collapsed" IsHitTestVisible="False"
-                            Background="#CC142019" CornerRadius="6" Padding="12,6" Margin="16"
-                            HorizontalAlignment="Left" VerticalAlignment="Top">
-                        <TextBlock x:Name="SpeedHintText" Foreground="White" FontSize="15"/>
-                    </Border>
-                </Grid>
-            </vlc:VideoView>
-            <StackPanel x:Name="Welcome" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Margin="20">
-                <Image Source="Assets/Mori.png" Width="88" Height="88" Margin="0,0,0,14"/>
-                <TextBlock Text="Mori Player" Foreground="#E8EEE9" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-                <TextBlock x:Name="Message" Foreground="#E8EEE9" Margin="0,8,0,16"
-                           TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
-                <Button x:Name="WelcomeOpen" Content="打开文件" HorizontalAlignment="Center" Click="OnOpen"/>
-            </StackPanel>
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid x:Name="MediaArea" Background="Black">
+                <vlc:VideoView x:Name="Video" Visibility="Hidden">
+                    <Grid x:Name="VideoOverlay" MouseMove="OnPlayerMouseMove">
+                        <Border x:Name="VideoInput" Background="#01000000" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop"
+                                Loaded="OnVideoInputLoaded" Unloaded="OnVideoInputUnloaded"
+                                MouseLeftButtonDown="OnVideoDown" MouseLeftButtonUp="OnVideoUp" MouseMove="OnVideoMove"
+                                MouseWheel="OnVideoWheel"/>
+                        <Border x:Name="SubtitleCaption" Visibility="Collapsed" IsHitTestVisible="False"
+                                VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="24,0,24,24"
+                                Background="#A0000000" Padding="8,3" CornerRadius="3">
+                            <TextBlock x:Name="SubtitleCaptionText" Foreground="White" TextAlignment="Center"
+                                       TextWrapping="Wrap" FontWeight="SemiBold"/>
+                        </Border>
+                        <Border x:Name="PlaybackHint" Visibility="Collapsed" IsHitTestVisible="False"
+                                Background="#CC142019" CornerRadius="8" Padding="18,10"
+                                HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Path x:Name="PlaybackHintIcon" Visibility="Collapsed" Width="22" Height="22"
+                                      VerticalAlignment="Center" Margin="0,0,8,0" Stretch="Uniform"
+                                      Fill="White" Stroke="White" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+                                <StackPanel>
+                                    <TextBlock x:Name="PlaybackHintText" Foreground="White" FontSize="18"/>
+                                    <TextBlock x:Name="PlaybackHintDetail" Foreground="White" FontSize="13"
+                                               TextAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="340"
+                                               Margin="0,4,0,0" Visibility="Collapsed"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="SpeedHint" Visibility="Collapsed" IsHitTestVisible="False"
+                                Background="#CC142019" CornerRadius="6" Padding="12,6" Margin="16"
+                                HorizontalAlignment="Left" VerticalAlignment="Top">
+                            <TextBlock x:Name="SpeedHintText" Foreground="White" FontSize="15"/>
+                        </Border>
+                    </Grid>
+                </vlc:VideoView>
+                <StackPanel x:Name="Welcome" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Margin="20">
+                    <Image Source="Assets/Mori.png" Width="88" Height="88" Margin="0,0,0,14"/>
+                    <TextBlock Text="Mori Player" Foreground="#E8EEE9" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="Message" Foreground="#E8EEE9" Margin="0,8,0,16"
+                               TextWrapping="Wrap" TextAlignment="Center" HorizontalAlignment="Center"/>
+                    <Button x:Name="WelcomeOpen" Content="打开文件" HorizontalAlignment="Center" Click="OnOpen"/>
+                </StackPanel>
+            </Grid>
+            <Grid x:Name="HistoryDockHost" Grid.Column="1">
+                <Border x:Name="HistoryPanel" Width="300" Visibility="Collapsed" Panel.ZIndex="10"
+                        HorizontalAlignment="Right" Background="{DynamicResource Canvas}" BorderBrush="{DynamicResource BorderTone}"
+                        BorderThickness="1,0,0,0" Padding="12">
+                    <Border.Resources>
+                        <Style x:Key="HistoryActionButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+                            <Setter Property="Width" Value="26"/>
+                            <Setter Property="Height" Value="26"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="FontSize" Value="16"/>
+                        </Style>
+                    </Border.Resources>
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel LastChildFill="True" Margin="0,0,0,8">
+                            <Button x:Name="HistoryCloseButton" DockPanel.Dock="Right" Style="{StaticResource HistoryActionButton}"
+                                    Content="×" Click="OnCloseHistory"/>
+                            <Button x:Name="HistoryMenuButton" DockPanel.Dock="Right" Style="{StaticResource HistoryActionButton}"
+                                    Content="⋯" Click="OnHistoryMenu">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem x:Name="ClearHistoryItem" Click="OnClearHistory"/>
+                                        <MenuItem x:Name="DisableHistoryItem" Click="OnDisableHistory"/>
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                            </Button>
+                            <TextBlock x:Name="HistoryTitle" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                        </DockPanel>
+                        <ListBox x:Name="HistoryList" Grid.Row="1" BorderThickness="0" Background="Transparent"
+                                 Foreground="{DynamicResource Ink}" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 MouseLeftButtonUp="OnHistoryRowClick">
+                            <ListBox.ItemContainerStyle>
+                                <Style TargetType="ListBoxItem">
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ListBoxItem">
+                                                <Border x:Name="HistoryRowSurface" CornerRadius="5" Padding="8,6" Background="Transparent"
+                                                        BorderThickness="1" BorderBrush="Transparent">
+                                                    <ContentPresenter/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="HistoryRowSurface" Property="Background" Value="{DynamicResource ButtonFill}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsSelected" Value="True">
+                                                        <Setter TargetName="HistoryRowSurface" Property="Background" Value="{DynamicResource Panel}"/>
+                                                    </Trigger>
+                                                    <Trigger Property="IsKeyboardFocused" Value="True">
+                                                        <Setter TargetName="HistoryRowSurface" Property="BorderBrush" Value="{DynamicResource Accent}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </ListBox.ItemContainerStyle>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel ToolTip="{Binding FilePath}">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource HistoryActionButton}" Content="×"
+                                                ToolTip="{Binding RemoveLabel}" AutomationProperties.Name="{Binding RemoveLabel}"
+                                                Click="OnRemoveHistoryEntry"/>
+                                        <StackPanel VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding FileName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Details}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"/>
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock x:Name="HistoryEmpty" Grid.Row="1" Foreground="{DynamicResource Muted}" Margin="0,6,0,0"
+                                   IsHitTestVisible="False" TextWrapping="Wrap"/>
+                        <TextBlock x:Name="HistoryMessage" Grid.Row="2" Foreground="{DynamicResource Ink}" Margin="0,8,0,0"
+                                   Visibility="Collapsed" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
     </DockPanel>
 </Window>

@@ -1,0 +1,35 @@
+---
+name: mori-player-release
+description: Package the Mori Player Windows x64 build and publish it to GitHub Releases. Use for requests to create the Windows release archives or publish a version of this repository to GitHub Releases.
+---
+
+# Mori Player Windows 发布
+
+只要求打包时，生成并验证两个本地产物。收到明确的 GitHub Release 发布请求后，按以下顺序执行完整流程。
+
+## 1. 确认发布源码已推送
+
+- 从仓库根目录检查 `git status --short --branch`、当前分支、上游和远程地址。刷新实际发布远程的 refs，确认当前分支的 `HEAD` 与对应远程分支指向同一个提交。检查范围包括未跟踪文件、暂存和未暂存的改动。
+- 有未提交改动、未推送提交或尚未建立上游时，先向用户列出待处理内容，并询问是否提交并推送，或是否仅推送已有提交。等到明确答复后再做对应操作。远程分支领先或分叉时，先和用户确认要发布的提交以及如何同步。
+- 再次检查工作区干净且远程分支与本地 `HEAD` 一致，记录完整提交 SHA。用 `MoriPlayer.csproj` 中的 `Version` 作为 tag 的完整名称，例如 `0.9.0`。用户指定另一版本时，先解决项目版本与请求版本的差异，再重新检查提交和推送状态。
+
+## 2. 构建并验证产物
+
+- 按仓库 `README.md` 的方式运行 `dotnet publish .\MoriPlayer.csproj -c Release --artifacts-path <独立构建目录>`，使用 Windows x64 自包含的发布输出。将整个发布目录压缩成 `MoriPlayer-Windows-x64.zip`。确保 ZIP 内包含 `MoriPlayer.exe` 和完整的 `libvlc\win-x64` 插件目录。
+- 用 7-Zip 创建真正的 7z 格式归档，唯一的归档成员是上一步的 ZIP。将产物从 `mp.7z` 重命名为 `mp.sa`。在 PowerShell 中从 ZIP 所在目录运行，密码参数使用单引号保护星号。
+
+  ```powershell
+  & $sevenZip a -t7z '-pAbc*123' -mhe=on mp.7z MoriPlayer-Windows-x64.zip
+  if ($LASTEXITCODE -ne 0) { throw "7-Zip archive creation failed" }
+  Rename-Item -LiteralPath mp.7z -NewName mp.sa
+  & $sevenZip t -t7z '-pAbc*123' mp.sa
+  if ($LASTEXITCODE -ne 0) { throw "7-Zip archive verification failed" }
+  ```
+
+- `$sevenZip` 指向已安装的 `7z.exe`。每次在独立的暂存目录生成归档。核对 `mp.sa` 只包含该 ZIP，并验证解出的内层 ZIP 与独立 ZIP 的 SHA-256 一致。使用固定密码是本项目的分发约定。
+
+## 3. 先建 tag，再发布 Release
+
+- 检查 GitHub 上的 tag 和 Release 是否已存在。若同名 tag 指向其他提交，或 Release 已经发布，先向用户说明冲突并等待决定。
+- 在确认的提交上创建版本 tag 并推送到 GitHub。验证 GitHub 上的 tag 对应已打包的提交，再使用 `gh release create <版本号> --verify-tag`，上传 `MoriPlayer-Windows-x64.zip` 和 `mp.sa`。使用用户提供的发布说明，或根据已推送的提交生成准确的说明。
+- 确认 GitHub Release 已关联正确的 tag，且页面列出两个上传的附件。回报 Release 链接。如果发布失败，检查远端是否已经创建了 tag 或草稿，依照实际状态继续，避免重复创建。

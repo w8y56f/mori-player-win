@@ -1,4 +1,4 @@
-﻿using System.IO;
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -49,8 +49,10 @@ public partial class MainWindow : Window
         UpdateFocusAppearance();
         VolumeSlider.Value = Current.FixedVolume ? Current.InitialVolume : Current.LastVolume;
         Changed += ApplySettings;
+        HistoryChanged += RefreshHistoryList;
+        HistoryRemoved += OnHistoryRemoved;
         ApplySettings();
-        RateBox.ItemsSource = Rates.Select(rate => $"{rate:0.##}×").ToArray();
+        RateBox.ItemsSource = Rates.Select(rate => $"{rate:F2}×").ToArray();
         RateBox.SelectedIndex = 3;
         singleClick.Tick += (_, _) => RunSingleClick();
         hideControls.Tick += (_, _) => HideFullscreenControls();
@@ -86,7 +88,7 @@ public partial class MainWindow : Window
         var play = new MenuItem();
         var mute = new MenuItem();
         var newWindow = new MenuItem { InputGestureText = "Ctrl+N" };
-        settings.Click += (_, _) => ((App)Application.Current).OpenSettings();
+        settings.Click += (_, _) => ((App)Application.Current).OpenSettings(this);
         topmost.Click += (_, _) => ToggleTopmost();
         play.Click += OnPlay;
         mute.Click += OnMute;
@@ -123,6 +125,9 @@ public partial class MainWindow : Window
         System.Windows.Automation.AutomationProperties.SetName(VolumeSlider, Text("音量", "Volume"));
         UpdateVolumeButton();
         System.Windows.Automation.AutomationProperties.SetName(RateBox, Text("播放速度", "Playback speed"));
+        UpdateWaveformLabels();
+        SetButtonLabel(SubtitleButton, Text("字幕", "Subtitles"));
+        ApplyHistorySetting();
         if (!playbackError)
             Message.Text = Text("打开或拖入本地视频、音频", "Open or drop a local video or audio file");
         UpdateFullscreenLabel();
@@ -151,8 +156,10 @@ public partial class MainWindow : Window
         UpdateTopmostButton();
     }
 
-    private void UpdateTopmostButton()
+    internal void UpdateTopmostButton()
     {
+        UnpinnedIcon.Visibility = Topmost ? Visibility.Collapsed : Visibility.Visible;
+        PinIcon.Visibility = Topmost ? Visibility.Visible : Visibility.Collapsed;
         TopmostButton.SetResourceReference(BackgroundProperty, Topmost ? "PinnedFill" : "ButtonFill");
         TopmostButton.SetResourceReference(ForegroundProperty, Topmost ? "PinnedInk" : "Ink");
         TopmostButton.Opacity = Topmost || HasPlayerFocus ? 1 : InactiveControlOpacity;
@@ -176,7 +183,7 @@ public partial class MainWindow : Window
             OpenFile(dialog.FileName);
     }
 
-    private void OpenFile(string path)
+    private void OpenFile(string path, bool fromHistory = false)
     {
         if (!File.Exists(path))
         {
@@ -199,21 +206,26 @@ public partial class MainWindow : Window
                 Video.MediaPlayer = player;
             }
 
+            UpdatePlaybackHistory(player.State);
             SavePosition();
+            awaitingHistoryStart = false;
+            historySession = null;
+            ClearWaveform();
             player.Stop();
             seeking = false;
             player.Media = null;
+            ResetSubtitles();
             media?.Dispose();
             media = null;
             currentPath = Path.GetFullPath(path);
             var file = new FileInfo(currentPath);
             mediaIdentity = new(file.Length, file.LastWriteTimeUtc.Ticks, 0, DateTime.UtcNow);
-            pendingResume = Current.RememberPosition && Current.Positions.TryGetValue(currentPath, out var previous)
+            pendingResume = RememberPlaybackPosition && Current.Positions.TryGetValue(currentPath, out var previous)
                 && previous.Bytes == mediaIdentity.Bytes && previous.Modified == mediaIdentity.Modified
                 ? previous.Milliseconds : 0;
             nextPositionSave = DateTime.UtcNow.AddSeconds(5);
             playbackError = false;
-            awaitingVideoSize = !manuallySized;
+            awaitingVideoSize = !manuallySized && !fromHistory;
             media = new Media(engine!, currentPath, FromType.FromPath);
             Title = $"{Path.GetFileName(path)} - Mori Player";
             Welcome.Visibility = Visibility.Collapsed;
@@ -225,8 +237,11 @@ public partial class MainWindow : Window
                 ShowPlaybackError(Text("无法开始播放", "Playback could not start"));
             else
             {
+                BeginHistorySession(fromHistory);
                 ApplyRate();
                 refresh.Start();
+                if (WaveformRow.Visibility == Visibility.Visible)
+                    _ = StartWaveformAsync();
             }
         }
         catch (Exception error)
@@ -234,6 +249,7 @@ public partial class MainWindow : Window
             ShowPlaybackError(error.Message);
         }
         RefreshPlayback();
+        RefreshHistoryList();
     }
 
     private void ShowPlaybackError(string reason)
@@ -241,11 +257,15 @@ public partial class MainWindow : Window
         refresh.Stop();
         singleClick.Stop();
         playbackError = true;
+        awaitingHistoryStart = false;
+        historySession = null;
+        ClearWaveform();
         player?.Stop();
         Video.Visibility = Visibility.Hidden;
         UpdateControlsHost();
         Welcome.Visibility = Visibility.Visible;
         Message.Text = $"{reason}\n{Path.GetFileName(currentPath)}";
+        RefreshHistoryList();
     }
 
     private void RefreshPlayback()
@@ -255,14 +275,16 @@ public partial class MainWindow : Window
 
         if (player?.State == VLCState.Ended)
             ClearPosition();
+        UpdatePlaybackHistory(player?.State);
 
         bool open = media is not null && Welcome.Visibility == Visibility.Collapsed;
+        RefreshSubtitles(open);
         bool canSeek = open && player!.IsSeekable && player.Length > 0;
         if (open && awaitingVideoSize)
             TryApplyVideoSize();
         if (canSeek && pendingResume > 0)
         {
-            if (Current.RememberPosition && pendingResume < player!.Length)
+            if (RememberPlaybackPosition && pendingResume < player!.Length)
                 player.Time = pendingResume;
             pendingResume = 0;
         }
@@ -271,13 +293,16 @@ public partial class MainWindow : Window
             SavePosition();
             nextPositionSave = DateTime.UtcNow.AddSeconds(5);
         }
-        PlayButton.IsEnabled = open;
-        StopButton.IsEnabled = open;
+        PlayButton.IsEnabled = StopButton.IsEnabled = RateBox.IsEnabled = WaveformButton.IsEnabled = open;
         bool playing = player?.IsPlaying == true;
         SeekSlider.Tag = playing ? "Playing" : "Paused";
         PlayIcon.Data = playing ? PauseGlyph : PlayGlyph;
         SetButtonLabel(PlayButton, playing ? Text("暂停", "Pause") : Text("播放", "Play"), Text("空格", "Space"));
         SeekSlider.IsEnabled = BackButton.IsEnabled = ForwardButton.IsEnabled = canSeek;
+        foreach (var control in new FrameworkElement[]
+                 { BackButton, PlayButton, ForwardButton, StopButton, SeekSlider, RateBox, WaveformButton, SubtitleButton })
+            control.Opacity = control.IsEnabled ? 1 : DisabledControlOpacity;
+        UpdateTimeLabelOpacity();
         long duration = open ? Math.Max(0, player!.Length) : 0;
         displayedDuration = duration;
         long position = open && player!.State is not (VLCState.Stopped or VLCState.Ended)
@@ -292,7 +317,7 @@ public partial class MainWindow : Window
 
     private void SavePosition()
     {
-        if (!Current.RememberPosition || playbackError || pendingResume > 0 || currentPath is null || mediaIdentity is null)
+        if (!RememberPlaybackPosition || playbackError || pendingResume > 0 || currentPath is null || mediaIdentity is null)
             return;
         if (player?.State == VLCState.Ended)
         {
@@ -314,12 +339,18 @@ public partial class MainWindow : Window
         if (Current.Positions.Count > 200)
             Current.Positions.Remove(Current.Positions.MinBy(entry => entry.Value.Saved).Key);
         SaveLater();
+        if (Current.History.ContainsKey(currentPath))
+            NotifyHistoryChanged();
     }
 
     private void ClearPosition()
     {
-        if (Current.RememberPosition && currentPath is not null && Current.Positions.Remove(currentPath))
+        if (RememberPlaybackPosition && currentPath is not null && Current.Positions.Remove(currentPath))
+        {
             SaveLater();
+            if (Current.History.ContainsKey(currentPath))
+                NotifyHistoryChanged();
+        }
     }
 
     private void UpdateTimeLabels(long position)
@@ -371,11 +402,15 @@ public partial class MainWindow : Window
     private void OnStop(object sender, RoutedEventArgs e)
     {
         singleClick.Stop();
+        UpdatePlaybackHistory(player?.State);
+        awaitingHistoryStart = false;
+        historySession = null;
         pendingResume = 0;
         ClearPosition();
         player?.Stop();
         seeking = false;
         RefreshPlayback();
+        RefreshHistoryList();
     }
 
     private long SkipInterval => Current.SkipSeconds * 1000L;
@@ -385,7 +420,14 @@ public partial class MainWindow : Window
     private void Skip(long milliseconds)
     {
         if (player is { IsSeekable: true, Length: > 0 })
+        {
             player.Time = Math.Clamp(player.Time + milliseconds, 0, player.Length);
+            long seconds = Math.Abs(milliseconds) / 1000;
+            string unit = seconds == 1 ? "second" : "seconds";
+            ShowPlaybackHint(milliseconds < 0
+                ? Text($"快退 {seconds} 秒", $"Backward {seconds} {unit}")
+                : Text($"快进 {seconds} 秒", $"Forward {seconds} {unit}"));
+        }
         RefreshPlayback();
     }
 
@@ -491,15 +533,40 @@ public partial class MainWindow : Window
     private void OnDrop(object sender, DragEventArgs e)
     {
         if (GetDroppedFile(e) is { } path)
-            OpenFile(path);
+        {
+            if (IsSubtitleFile(path))
+                LoadSubtitle(path);
+            else
+                OpenFile(path);
+        }
         e.Handled = true;
     }
 
-    private static string? GetDroppedFile(DragEventArgs e) =>
-        e.Data.GetData(DataFormats.FileDrop) is string[] paths ? paths.FirstOrDefault(File.Exists) : null;
+    private string? GetDroppedFile(DragEventArgs e) =>
+        e.Data.GetData(DataFormats.FileDrop) is string[] paths
+            ? paths.FirstOrDefault(path => File.Exists(path) && (!IsSubtitleFile(path) || SubtitleButton.IsEnabled))
+            : null;
 
     private void OnKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && RateBox.IsDropDownOpen)
+            return;
+        if (e.Key == Key.Escape && HistoryPanel.Visibility == Visibility.Visible)
+        {
+            SetHistoryOpen(false);
+            e.Handled = true;
+            return;
+        }
+        if (HistoryPanel.IsKeyboardFocusWithin && e.Key is Key.Left or Key.Right or Key.Up or Key.Down or Key.Space or Key.Enter)
+        {
+            if (e.Key == Key.Enter && HistoryList.IsKeyboardFocusWithin && e.OriginalSource is not ButtonBase &&
+                HistoryList.SelectedItem is HistoryRow row)
+            {
+                PlayHistoryRow(row);
+                e.Handled = true;
+            }
+            return;
+        }
         if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control)
             OnOpen(sender, e);
         else if (e.Key == Key.N && Keyboard.Modifiers == ModifierKeys.Control && Current.MultipleWindows)
@@ -525,8 +592,8 @@ public partial class MainWindow : Window
                 case Key.Right: Skip(SkipInterval); break;
                 case Key.Up: VolumeSlider.Value += 5; break;
                 case Key.Down: VolumeSlider.Value -= 5; break;
-                case Key.A: RateBox.SelectedIndex = Math.Min(Rates.Length - 1, RateBox.SelectedIndex + 1); break;
-                case Key.S: RateBox.SelectedIndex = Math.Max(0, RateBox.SelectedIndex - 1); break;
+                case Key.A when RateBox.IsEnabled: RateBox.SelectedIndex = Math.Min(Rates.Length - 1, RateBox.SelectedIndex + 1); break;
+                case Key.S when RateBox.IsEnabled: RateBox.SelectedIndex = Math.Max(0, RateBox.SelectedIndex - 1); break;
                 default: return;
             }
         }
@@ -535,6 +602,7 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
+        ClearWaveform();
         refresh.Stop();
         singleClick.Stop();
         hideControls.Stop();
@@ -543,6 +611,8 @@ public partial class MainWindow : Window
         hideSeekHint.Stop();
         seekHint.IsOpen = false;
         Changed -= ApplySettings;
+        HistoryChanged -= RefreshHistoryList;
+        HistoryRemoved -= OnHistoryRemoved;
         mainSource?.RemoveHook(OnMainWindowMessage);
         SavePosition();
         Flush();
@@ -551,6 +621,7 @@ public partial class MainWindow : Window
         player?.Dispose();
         media?.Dispose();
         engine?.Dispose();
+        ResetSubtitles();
     }
 
 

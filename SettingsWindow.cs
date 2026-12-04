@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Interop;
 using System.Windows.Media.Imaging;
 using static MoriPlayer.PlayerSettings;
 
@@ -27,7 +28,13 @@ internal sealed class SettingsWindow : Window
         MinWidth = 510;
         MinHeight = 420;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
-        SourceInitialized += (_, _) => ApplyTitleBar(this);
+        SourceInitialized += (_, _) =>
+        {
+            // Avoid incomplete repaints on virtual display adapters; only this dialog uses software rendering.
+            if (PresentationSource.FromVisual(this) is HwndSource { CompositionTarget: { } target })
+                target.RenderMode = RenderMode.SoftwareOnly;
+            ApplyTitleBar(this);
+        };
         Activated += (_, _) => { ApplyTitleBar(this); RefreshVisibleAssociations(); };
         Deactivated += (_, _) => ApplyTitleBar(this);
         SetResourceReference(BackgroundProperty, "Canvas");
@@ -169,6 +176,7 @@ internal sealed class SettingsWindow : Window
                 QueueRebuild();
             });
         AddHeading(page, Text("播放", "Playback"));
+        AddHistoryCheck(page);
         AddNumber(page, Text("快进／快退步长（秒）", "Skip interval (seconds)"), Current.SkipSeconds, 1, 60,
             value => Current.SkipSeconds = value, [5, 10, 15, 30, 60]);
         AddCheck(page, Text("记住播放位置", "Remember playback position"), Current.RememberPosition,
@@ -192,6 +200,7 @@ internal sealed class SettingsWindow : Window
             Current.Language = defaults.Language;
             Current.SkipSeconds = defaults.SkipSeconds;
             Current.RememberPosition = defaults.RememberPosition;
+            Current.RememberHistory = defaults.RememberHistory;
             Current.FixedVolume = defaults.FixedVolume;
             Current.InitialVolume = defaults.InitialVolume;
             RestoreGeneralOptions(defaults);
@@ -222,7 +231,7 @@ internal sealed class SettingsWindow : Window
         AddRow(page, Text("播放／暂停", "Play / pause"), Label(Text("空格", "Space")));
         AddRow(page, Text("停止并回到开头", "Stop and rewind"), Label(Text("停止按钮", "Stop button")));
         AddRow(page, Text("拖入文件播放", "Play a dropped file"), Label(Text("拖放到播放器", "Drop onto player")));
-        AddRow(page, Text("最大化／还原", "Maximize / restore"), Label(Text("双击画面", "Double-click video")));
+        AddRow(page, Text("切换全屏", "Toggle fullscreen"), Label(Text("双击画面", "Double-click video")));
         AddRow(page, Text("切换全屏／退出全屏", "Toggle / exit fullscreen"), Label("F11 / Esc"));
         AddHeading(page, Text("跳转与音量", "Seeking and volume"));
         AddRow(page, Text($"快退／快进 {Current.SkipSeconds} 秒", $"Skip back / forward {Current.SkipSeconds} s"), Label("← / →"));
@@ -322,6 +331,19 @@ internal sealed class SettingsWindow : Window
         AddRow(page, title, check);
     }
 
+    private void AddHistoryCheck(Panel page)
+    {
+        string title = Text("是否记录播放历史", "Record playback history");
+        var check = new CheckBox { IsChecked = Current.RememberHistory, VerticalAlignment = VerticalAlignment.Center };
+        check.Checked += (_, _) => SetRememberHistory(true);
+        check.Unchecked += (_, _) =>
+        {
+            if (!ConfirmDisableHistory(this))
+                check.IsChecked = true;
+        };
+        AddRow(page, title, check);
+    }
+
     private void AddNumber(Panel page, string title, int value, int min, int max, Action<int> change,
         int[]? presets = null)
     {
@@ -396,9 +418,6 @@ internal sealed class SettingsWindow : Window
             Current.ActivateOnFirstClick, value => Current.ActivateOnFirstClick = value);
         AddCheck(page, Text("反转滚轮音量方向", "Reverse wheel volume direction"),
             Current.ReverseWheel, value => Current.ReverseWheel = value);
-        AddHeading(page, Text("自动隐藏", "Auto-hide"));
-        AddRow(page, Text("播放／暂停与倍速提示", "Playback and speed indicators"), Label(Text("显示 1 秒", "1 second")));
-        AddRow(page, Text("全屏控制栏", "Fullscreen controls"), Label(Text("鼠标移动后显示 2 秒", "2 seconds after mouse movement")));
     }
 
     private void RestoreGeneralOptions(Preferences defaults)
