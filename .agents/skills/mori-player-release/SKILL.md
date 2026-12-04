@@ -15,7 +15,7 @@ description: Package the Mori Player Windows x64 build and publish it to GitHub 
 
 ## 2. 构建并验证产物
 
-- 按仓库 `README.md` 的方式运行 `dotnet publish .\MoriPlayer.csproj -c Release --artifacts-path <独立构建目录>`，使用 Windows x64 自包含的发布输出。将整个发布目录压缩成 `MoriPlayer-Windows-x64.zip`。确保 ZIP 内包含 `MoriPlayer.exe` 和完整的 `libvlc\win-x64` 插件目录。
+- 按仓库 `README.md` 的方式运行 `dotnet publish .\MoriPlayer.csproj -c Release --artifacts-path <独立构建目录>`，使用 Windows x64 自包含的发布输出。生成 `MoriPlayer-Windows-x64.zip` 时，在 ZIP 内先创建 `MoriPlayer-Windows-x64/` 顶层目录，再把发布目录中的所有内容放入该目录。解压 ZIP 后应只看到这个文件夹。确保其中包含 `MoriPlayer.exe` 和完整的 `libvlc\win-x64` 插件目录。
 - 用 7-Zip 创建真正的 7z 格式归档，唯一的归档成员是上一步的 ZIP。将产物从 `mp.7z` 重命名为 `mp.sa`。在 PowerShell 中从 ZIP 所在目录运行，密码参数使用单引号保护星号。
 
   ```powershell
