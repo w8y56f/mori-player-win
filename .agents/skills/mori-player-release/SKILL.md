@@ -15,23 +15,24 @@ description: Package the Mori Player Windows x64 build and publish it to GitHub 
 
 ## 2. 构建并验证产物
 
-- 按仓库 `README.md` 的方式运行 `dotnet publish .\MoriPlayer.csproj -c Release --artifacts-path <独立构建目录>`，使用 Windows x64 自包含的发布输出。生成 `MoriPlayer-Windows-x64.zip` 时，在 ZIP 内先创建 `MoriPlayer-Windows-x64/` 顶层目录，再把发布目录中的所有内容放入该目录。解压 ZIP 后应只看到这个文件夹。确保其中包含 `MoriPlayer.exe` 和完整的 `libvlc\win-x64` 插件目录。
+- 按仓库 `README.md` 的方式运行 `dotnet publish .\MoriPlayer.csproj -c Release --artifacts-path <独立构建目录>`，使用 Windows x64 自包含的发布输出。将 ZIP 命名为 `MoriPlayer-Widows-x64-<版本号>.zip`，版本号取自 `MoriPlayer.csproj` 的 `Version`，例如 `MoriPlayer-Widows-x64-0.9.0.zip`。在 ZIP 内先创建 `MoriPlayer-Windows-x64/` 顶层目录，再把发布目录中的所有内容放入该目录。解压 ZIP 后应只看到这个文件夹。确保其中包含 `MoriPlayer.exe` 和完整的 `libvlc\win-x64` 插件目录。
 - 用 7-Zip 创建真正的 7z 格式归档，唯一的归档成员是上一步的 ZIP。将产物从 `mp.7z` 重命名为 `mp.sa`。在 PowerShell 中从 ZIP 所在目录运行，密码参数使用单引号保护星号。
 
   ```powershell
-  & $sevenZip a -t7z '-pAbc*123' -mhe=on mp.7z MoriPlayer-Windows-x64.zip
+  $zipName = "MoriPlayer-Widows-x64-$version.zip"
+  & $sevenZip a -t7z '-pAbc*123' -mhe=on mp.7z $zipName
   if ($LASTEXITCODE -ne 0) { throw "7-Zip archive creation failed" }
   Rename-Item -LiteralPath mp.7z -NewName mp.sa
   & $sevenZip t -t7z '-pAbc*123' mp.sa
   if ($LASTEXITCODE -ne 0) { throw "7-Zip archive verification failed" }
   ```
 
-- `$sevenZip` 指向已安装的 `7z.exe`。每次在独立的暂存目录生成归档。核对 `mp.sa` 只包含该 ZIP，并验证解出的内层 ZIP 与独立 ZIP 的 SHA-256 一致。使用固定密码是本项目的分发约定。
+- `$sevenZip` 指向已安装的 `7z.exe`，`$version` 为项目版本号。每次在独立的暂存目录生成归档。核对 `mp.sa` 只包含该 ZIP，并验证解出的内层 ZIP 与独立 ZIP 的 SHA-256 一致。使用固定密码是本项目的分发约定。
 
 ## 3. 先建 tag，再发布 Release
 
 - 检查 GitHub 上的 tag 和 Release 是否已存在。若同名 tag 指向其他提交，或 Release 已经发布，先向用户说明冲突并等待决定。
-- 在确认的提交上创建版本 tag 并推送到 GitHub。验证 GitHub 上的 tag 对应已打包的提交，再使用 `gh release create <版本号> --verify-tag --latest`，上传 `MoriPlayer-Windows-x64.zip` 和 `mp.sa`。使用用户提供的发布说明，或根据已推送的提交生成准确的说明。
+- 在确认的提交上创建版本 tag 并推送到 GitHub。验证 GitHub 上的 tag 对应已打包的提交，再使用 `gh release create <版本号> --verify-tag --latest`，上传 `MoriPlayer-Widows-x64-<版本号>.zip` 和 `mp.sa`。使用用户提供的发布说明，或根据已推送的提交生成准确的说明。
 - 每次发布都明确将 Release label 设为 **Latest**。替换已有 Release 的附件后，运行 `gh release edit <版本号> --draft=false --prerelease=false --latest`。
 - 发版说明先写完整的「简体中文」部分，再写完整的「English」部分。使用分开的标题和段落，不能在同一条目或句子中混排中英文。两种语言各自描述版本内容，并分别加入对应链接：
   - 中文：下载 macOS 版请访问 [Mori Player for macOS](https://github.com/w8y56f/mori-player)。下载 Windows 版请访问 [Windows Releases](https://github.com/w8y56f/mori-player-win/releases)。
