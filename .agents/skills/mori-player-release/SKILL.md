@@ -32,7 +32,7 @@ description: Package the Mori Player Windows x64 build and publish it to GitHub 
 
 - 检查 GitHub 上的 tag 和 Release 是否已存在。若同名 tag 指向其他提交，或 Release 已经发布，先向用户说明冲突并等待决定。
 - 在确认的提交上创建版本 tag 并推送到 GitHub。验证 GitHub 上的 tag 对应已打包的提交，再使用 `gh release create <版本号> --verify-tag`，上传 `MoriPlayer-Windows-x64.zip` 和 `mp.sa`。使用用户提供的发布说明，或根据已推送的提交生成准确的说明。
-- 发版说明中同时提供中文和英文。两种语言分别加入对应链接文案：
+- 发版说明先写完整的「简体中文」部分，再写完整的「English」部分。使用分开的标题和段落，不能在同一条目或句子中混排中英文。两种语言各自描述版本内容，并分别加入对应链接：
   - 中文：下载 macOS 版请访问 [Mori Player for macOS](https://github.com/w8y56f/mori-player)。下载 Windows 版请访问 [Windows Releases](https://github.com/w8y56f/mori-player-win/releases)。
   - English: For macOS downloads, visit [Mori Player for macOS](https://github.com/w8y56f/mori-player). For Windows downloads, visit [Windows Releases](https://github.com/w8y56f/mori-player-win/releases).
 - 确认 GitHub Release 已关联正确的 tag，且页面列出两个上传的附件。回报 Release 链接。如果发布失败，检查远端是否已经创建了 tag 或草稿，依照实际状态继续，避免重复创建。
