@@ -5,6 +5,8 @@ description: Package the Mori Player Windows x64 build and publish it to GitHub 
 
 # Mori Player Windows 发布
 
+需要发行支持应用内更新的安装版时，按 [Windows 应用内更新](../../../packaging/README.md) 构建并签署 Setup，同时上传本技能规定的两个分发归档。正式版本 Release 上传完成后单独发布并验证签名清单。`windows-update-feed` 是独立的清单 Release，正式版本继续标为 Latest。
+
 只要求打包时，生成并验证两个本地产物。收到明确的 GitHub Release 发布请求后，按以下顺序执行完整流程。
 
 ## 1. 确认发布源码已推送

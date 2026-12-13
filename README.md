@@ -37,6 +37,8 @@ dotnet build .\MoriPlayer.csproj -c Debug --artifacts-path "$debugPath\.build" -
 
 ### 发布
 
+Windows 安装包、签名清单和应用内更新的构建及发布步骤见 [Windows 应用内更新](packaging/README.md)。
+
 ```powershell
 dotnet publish .\MoriPlayer.csproj -c Release --artifacts-path "$env:LOCALAPPDATA\MoriPlayerBuild"
 ```

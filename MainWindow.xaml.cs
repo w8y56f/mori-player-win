@@ -84,16 +84,19 @@ public partial class MainWindow : Window
     {
         var menu = new ContextMenu();
         var settings = new MenuItem();
+        var checkForUpdates = new MenuItem();
         var topmost = new MenuItem { IsCheckable = true };
         var play = new MenuItem();
         var mute = new MenuItem();
         var newWindow = new MenuItem { InputGestureText = "Ctrl+N" };
         settings.Click += (_, _) => ((App)Application.Current).OpenSettings(this);
+        checkForUpdates.Click += (_, _) => ((App)Application.Current).CheckForUpdates(this);
         topmost.Click += (_, _) => ToggleTopmost();
         play.Click += OnPlay;
         mute.Click += OnMute;
         newWindow.Click += (_, _) => ((App)Application.Current).OpenPlayer();
         menu.Items.Add(settings);
+        menu.Items.Add(checkForUpdates);
         menu.Items.Add(topmost);
         menu.Items.Add(play);
         menu.Items.Add(mute);
@@ -101,6 +104,7 @@ public partial class MainWindow : Window
         menu.Opened += (_, _) =>
         {
             settings.Header = Text("设置…", "Settings...");
+            checkForUpdates.Header = Text("检查更新…", "Check for updates…");
             topmost.Header = Topmost ? Text("取消置顶", "Unpin window") : Text("置顶窗口", "Pin window");
             topmost.IsChecked = Topmost;
             play.Header = player?.IsPlaying == true ? Text("暂停", "Pause") : Text("播放", "Play");

@@ -30,6 +30,8 @@ internal sealed class Preferences
     public double LastHeight { get; set; } = 630;
     public bool ExitWithLastWindow { get; set; } = true;
     public bool MultipleWindows { get; set; }
+    public bool AutomaticallyCheckForUpdates { get; set; } = true;
+    public string? SkippedUpdateVersion { get; set; }
     public Dictionary<string, PlaybackPosition> Positions { get; set; } = new();
     public Dictionary<string, PlaybackHistoryEntry> History { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
@@ -40,10 +42,12 @@ internal sealed record PlaybackHistoryEntry(DateTime LastPlayedUtc, long Bytes, 
 internal static class PlayerSettings
 {
     public const int HistoryLimit = 200;
-#if DEBUG
-    private const string Profile = "MoriPlayerDev";
+#if MORI_UPDATE_TEST
+    internal const string Profile = "MoriPlayerUpdateTest";
+#elif DEBUG
+    internal const string Profile = "MoriPlayerDev";
 #else
-    private const string Profile = "MoriPlayer";
+    internal const string Profile = "MoriPlayer";
 #endif
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), Profile, "settings.json");

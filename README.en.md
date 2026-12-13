@@ -20,6 +20,8 @@ The playback controls include variable speed, playback history, and a seekable a
 
 ## Build
 
+See [Windows update packaging](packaging/README.md) for installer builds, update signing, and feed publication.
+
 Use Visual Studio with the .NET desktop development workload, or publish from PowerShell with the .NET SDK.
 
 ```powershell

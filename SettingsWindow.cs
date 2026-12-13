@@ -255,7 +255,7 @@ internal sealed class SettingsWindow : Window
         });
     }
 
-    private static UIElement AboutPage()
+    private UIElement AboutPage()
     {
         var page = Page();
         page.HorizontalAlignment = HorizontalAlignment.Center;
@@ -268,10 +268,21 @@ internal sealed class SettingsWindow : Window
         using var stream = typeof(SettingsWindow).Assembly.GetManifestResourceStream("MoriPlayer.BuildVersion.txt");
         using var reader = stream is null ? null : new StreamReader(stream);
         string revision = reader?.ReadToEnd().Trim() ?? "unknown";
-        string version = typeof(SettingsWindow).Assembly.GetName().Version?.ToString(3) ?? "0.9.0";
+        string version = UpdateService.InstalledVersion.ToString(3);
         page.Children.Add(Label("Mori Player", 28));
         page.Children.Add(Label($"{version} ({revision})", 15));
         page.Children.Add(Label("Powered by Stone Wang"));
+        AddCheck(page, Text("自动检查更新", "Automatically check for updates"),
+            Current.AutomaticallyCheckForUpdates, value => Current.AutomaticallyCheckForUpdates = value);
+        var check = new Button
+        {
+            Content = Text("立即检查", "Check now"),
+            HorizontalAlignment = HorizontalAlignment.Center,
+            Padding = new Thickness(12, 4, 12, 4),
+            Margin = new Thickness(0, 8, 0, 0)
+        };
+        check.Click += (_, _) => ((App)Application.Current).CheckForUpdates(this);
+        page.Children.Add(check);
         foreach (var label in page.Children.OfType<TextBlock>())
         {
             label.HorizontalAlignment = HorizontalAlignment.Center;

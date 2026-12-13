@@ -9,7 +9,10 @@ internal static class FileAssociations
 {
     public static readonly IReadOnlyList<string> VideoExtensions =
         Array.AsReadOnly(new[] { ".mp4", ".mkv", ".mov", ".avi", ".wmv", ".mpg", ".mpeg", ".flv", ".rm", ".rmvb", ".webm" });
-#if DEBUG
+#if MORI_UPDATE_TEST
+    private const string AppName = "Mori Player Update Test";
+    private const string ProgId = "MoriPlayerUpdateTest.Video";
+#elif DEBUG
     private const string AppName = "Mori Player Dev";
     private const string ProgId = "MoriPlayerDev.Video";
 #else

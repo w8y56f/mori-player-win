@@ -12,6 +12,8 @@ public partial class App : Application
     private Forms.NotifyIcon? tray;
     private System.Drawing.Icon? trayImage;
     private bool shuttingDown;
+    private readonly Mutex runningPlayer = new(false, $"{Profile}.Running");
+    internal UpdateService Updates { get; private set; } = null!;
 
     protected override void OnStartup(StartupEventArgs e)
     {
@@ -21,6 +23,8 @@ public partial class App : Application
         Changed += UpdateTray;
         UpdateTray();
         OpenPlayer(e.Args.FirstOrDefault());
+        Updates = new UpdateService(this);
+        Updates.Start();
     }
 
     private void OnSystemPreferenceChanged(object sender, Microsoft.Win32.UserPreferenceChangedEventArgs e) =>
@@ -106,6 +110,7 @@ public partial class App : Application
         var menu = new Forms.ContextMenuStrip();
         menu.Items.Add(Text("打开播放器", "Open player"), null, (_, _) => OpenFromTray());
         menu.Items.Add(Text("设置", "Settings"), null, (_, _) => OpenSettings());
+        menu.Items.Add(Text("检查更新…", "Check for updates…"), null, (_, _) => CheckForUpdates());
         menu.Items.Add(Text("退出", "Exit"), null, (_, _) => ExitPlayer());
         var previous = tray.ContextMenuStrip;
         tray.ContextMenuStrip = menu;
@@ -155,7 +160,10 @@ public partial class App : Application
         trayImage = null;
     }
 
-    private void ExitPlayer()
+    internal void CheckForUpdates(Window? owner = null) =>
+        Updates.CheckManually(settings ?? owner ?? players.FirstOrDefault(player => player.IsActive));
+
+    internal void ExitPlayer()
     {
         shuttingDown = true;
         Shutdown();
@@ -163,6 +171,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        Updates?.Dispose();
         Changed -= UpdateTray;
         ReleaseTray();
         Microsoft.Win32.SystemEvents.UserPreferenceChanged -= OnSystemPreferenceChanged;
